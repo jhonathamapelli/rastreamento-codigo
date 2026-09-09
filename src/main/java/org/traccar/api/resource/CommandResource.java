@@ -138,6 +138,7 @@ public class CommandResource extends ExtendedObjectResource<Command> {
                 Command command = QueuedCommand.fromCommand(entity).toCommand();
                 command.setDeviceId(device.getId());
                 QueuedCommand queuedCommand = commandsManager.sendCommand(command);
+                commandsManager.updateCommandState(command);
                 if (queuedCommand != null) {
                     queuedCommands.add(queuedCommand);
                 }
@@ -148,6 +149,7 @@ public class CommandResource extends ExtendedObjectResource<Command> {
         } else {
             permissionsService.checkPermission(Device.class, getUserId(), entity.getDeviceId());
             QueuedCommand queuedCommand = commandsManager.sendCommand(entity);
+            commandsManager.updateCommandState(entity);
             if (queuedCommand != null) {
                 return Response.accepted(queuedCommand).build();
             }

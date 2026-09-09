@@ -122,6 +122,43 @@ public class CommandsManager implements BroadcastInterface {
         return null;
     }
 
+    public void updateCommandState(Command command) throws Exception {
+        Boolean blocked = switch (command.getType()) {
+            case Command.TYPE_ENGINE_STOP -> true;
+            case Command.TYPE_ENGINE_RESUME -> false;
+            default -> null;
+        };
+
+        if (blocked != null) {
+            Device device = storage.getObject(Device.class, new Request(
+                    new Columns.All(),
+                    new Condition.Equals("id", command.getDeviceId())));
+
+            if (device != null) {
+                device.set("blocked", blocked);
+
+                storage.updateObject(device, new Request(
+                        new Columns.Include("attributes"),
+                        new Condition.Equals("id", device.getId())));
+
+                cacheManager.invalidateObject(
+                        true, Device.class, device.getId(), ObjectOperation.UPDATE);
+            }
+        }
+    }
+
+    public QueuedCommand sendEngineCommand(long deviceId, boolean blocked) throws Exception {
+        Command command = new Command();
+        command.setDeviceId(deviceId);
+        command.setType(blocked
+                ? Command.TYPE_ENGINE_STOP
+                : Command.TYPE_ENGINE_RESUME);
+
+        QueuedCommand queuedCommand = sendCommand(command);
+        updateCommandState(command);
+        return queuedCommand;
+    }
+
     public Collection<Command> readQueuedCommands(long deviceId) {
         return readQueuedCommands(deviceId, Integer.MAX_VALUE);
     }

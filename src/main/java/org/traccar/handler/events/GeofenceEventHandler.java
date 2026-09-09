@@ -16,8 +16,11 @@
 package org.traccar.handler.events;
 
 import jakarta.inject.Inject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
+import org.traccar.database.CommandsManager;
 import org.traccar.model.Calendar;
 import org.traccar.model.Event;
 import org.traccar.model.Geofence;
@@ -29,15 +32,19 @@ import java.util.Set;
 
 public class GeofenceEventHandler extends BasePositionEventHandler {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(GeofenceEventHandler.class);
+
     private final boolean segmentCrossingEnabled;
+    private final CommandsManager commandsManager;
 
     @Inject
-    public GeofenceEventHandler(Config config, CacheManager cacheManager) {
+    public GeofenceEventHandler(Config config, CacheManager cacheManager, CommandsManager commandsManager) {
         super(cacheManager);
+        this.commandsManager = commandsManager;
         segmentCrossingEnabled = config.getBoolean(Keys.EVENT_GEOFENCE_SEGMENT_CROSSING);
     }
 
-    private void handleEvent(String type, Position position, Geofence geofence, Callback callback) {
+    private boolean handleEvent(String type, Position position, Geofence geofence, Callback callback) {
         if (geofence != null) {
             long calendarId = geofence.getCalendarId();
             Calendar calendar = calendarId != 0 ? cacheManager.getObject(Calendar.class, calendarId) : null;
@@ -45,8 +52,10 @@ public class GeofenceEventHandler extends BasePositionEventHandler {
                 Event event = new Event(type, position);
                 event.setGeofenceId(geofence.getId());
                 callback.eventDetected(event);
+                return true;
             }
         }
+        return false;
     }
 
     @Override
@@ -77,7 +86,17 @@ public class GeofenceEventHandler extends BasePositionEventHandler {
 
         for (long geofenceId : oldGeofences) {
             Geofence geofence = cacheManager.getObject(Geofence.class, geofenceId);
-            handleEvent(Event.TYPE_GEOFENCE_EXIT, position, geofence, callback);
+            if (handleEvent(Event.TYPE_GEOFENCE_EXIT, position, geofence, callback)
+                    && geofence.getBoolean("mapelliAnchor")) {
+                try {
+                    commandsManager.sendEngineCommand(position.getDeviceId(), true);
+                } catch (Exception error) {
+                    LOGGER.warn(
+                            "Failed to activate anchor lock for device {}",
+                            position.getDeviceId(),
+                            error);
+                }
+            }
         }
         for (long geofenceId : newGeofences) {
             Geofence geofence = cacheManager.getObject(Geofence.class, geofenceId);
