@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { geofencesActions } from '../../store';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { Rnd } from 'react-rnd';
@@ -18,21 +19,28 @@ import {
   TableFooter,
   Link,
   Tooltip,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  Snackbar,
+  Alert,
 } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import CloseIcon from '@mui/icons-material/Close';
 import RouteIcon from '@mui/icons-material/Route';
 import SendIcon from '@mui/icons-material/Send';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteIcon from '@mui/icons-material/Delete';
 import PendingIcon from '@mui/icons-material/Pending';
+import LockIcon from '@mui/icons-material/Lock';
+import LockOpenIcon from '@mui/icons-material/LockOpen';
+import AnchorIcon from '@mui/icons-material/Anchor';
 
 import { useTranslation } from './LocalizationProvider';
-import RemoveDialog from './RemoveDialog';
 import PositionValue from './PositionValue';
-import { useDeviceReadonly, useRestriction } from '../util/permissions';
+import { useRestriction } from '../util/permissions';
 import usePositionAttributes from '../attributes/usePositionAttributes';
-import { devicesActions } from '../../store';
 import { useCatch, useCatchCallback } from '../../reactHelper';
 import { useAttributePreference } from '../util/preferences';
 import fetchOrThrow from '../util/fetchOrThrow';
@@ -123,7 +131,6 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
   const t = useTranslation();
 
   const readonly = useRestriction('readonly');
-  const deviceReadonly = useDeviceReadonly();
 
   const shareDisabled = useSelector((state) => state.session.server.attributes.disableShare);
   const user = useSelector((state) => state.session.user);
@@ -141,33 +148,135 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
   const navigationAppTitle = useAttributePreference('navigationAppTitle');
 
   const [anchorEl, setAnchorEl] = useState(null);
+  const [anchorMessage, setAnchorMessage] = useState('');
+  const [blockSending, setBlockSending] = useState(false);
+  const [blockDialogOpen, setBlockDialogOpen] = useState(false);
 
-  const [removing, setRemoving] = useState(false);
+  const [anchorSending, setAnchorSending] = useState(false);
+  const [anchorState, setAnchorState] = useState({
+    active: false,
+    blockPending: false,
+    blocked: null,
+  });
+  useEffect(() => {
+    let cancelled = false;
 
-  const handleRemove = useCatch(async (removed) => {
-    if (removed) {
-      const response = await fetchOrThrow('/api/devices');
-      dispatch(devicesActions.refresh(await response.json()));
+    const loadAnchorState = async () => {
+      try {
+        const response = await fetchOrThrow(`/api/mapelli-anchor?deviceId=${deviceId}`);
+        const result = await response.json();
+
+        if (!cancelled) {
+          setAnchorState(result);
+
+          const geofencesResponse = await fetchOrThrow('/api/geofences');
+          dispatch(geofencesActions.refresh(await geofencesResponse.json()));
+        }
+      } catch {
+        // Mantém o último estado se houver falha temporária.
+      }
+    };
+
+    loadAnchorState();
+    const interval = setInterval(loadAnchorState, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [deviceId, dispatch]);
+  const [localBlocked, setLocalBlocked] = useState(
+    () => localStorage.getItem(`mapelliBlocked-${deviceId}`) === 'true',
+  );
+
+  const savedBlocked = device?.attributes?.blocked;
+
+  const isBlocked =
+    anchorState.blocked != null
+      ? anchorState.blocked === true || anchorState.blocked === 'true'
+      : savedBlocked != null
+        ? savedBlocked === true || savedBlocked === 'true'
+        : localBlocked;
+  const handleBlockToggle = useCatch(async () => {
+    const nextBlocked = !isBlocked;
+
+    setBlockSending(true);
+
+    try {
+      await fetchOrThrow('/api/commands/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          deviceId: Number(deviceId),
+          type: nextBlocked ? 'engineStop' : 'engineResume',
+        }),
+      });
+
+      setAnchorState((current) => ({
+        ...current,
+        blocked: nextBlocked,
+      }));
+      setLocalBlocked(nextBlocked);
+      localStorage.setItem(`mapelliBlocked-${deviceId}`, String(nextBlocked));
+      setBlockDialogOpen(false);
+    } finally {
+      setBlockSending(false);
     }
-    setRemoving(false);
   });
 
+  const handleAnchorToggle = useCatch(async () => {
+    setAnchorSending(true);
+
+    try {
+      const response = await fetchOrThrow(`/api/mapelli-anchor?deviceId=${deviceId}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action: anchorState.active ? 'disable' : 'enable',
+          userId: user.id,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        }),
+      });
+
+      const result = await response.json();
+      setAnchorState(result);
+      setAnchorMessage(result.active ? 'Âncora ativada!!' : 'Âncora desativada');
+    } finally {
+      setAnchorSending(false);
+    }
+  });
   const handleGeofence = useCatchCallback(async () => {
     const newItem = {
       name: t('sharedGeofence'),
       area: `CIRCLE (${position.latitude} ${position.longitude}, 50)`,
     };
+
     const response = await fetchOrThrow('/api/geofences', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify(newItem),
     });
+
     const item = await response.json();
+
     await fetchOrThrow('/api/permissions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId: position.deviceId, geofenceId: item.id }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        deviceId: position.deviceId,
+        geofenceId: item.id,
+      }),
     });
+
     navigate(`/settings/geofence/${item.id}`);
   }, [navigate, position, t]);
 
@@ -176,7 +285,12 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
       <div className={classes.root}>
         {device && (
           <Rnd
-            default={{ x: 0, y: 0, width: 'auto', height: 'auto' }}
+            default={{
+              x: 0,
+              y: 0,
+              width: 'auto',
+              height: 'auto',
+            }}
             enableResizing={false}
             dragHandleClassName="draggable-header"
             style={{ position: 'relative' }}
@@ -190,11 +304,13 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                   <Typography variant="body2" color="inherit">
                     {device.name}
                   </Typography>
+
                   <IconButton size="small" color="inherit" onClick={onClose} onTouchStart={onClose}>
                     <CloseIcon fontSize="small" />
                   </IconButton>
                 </div>
               </CardMedia>
+
               {position && (
                 <CardContent className={classes.content}>
                   <Table size="small" className={classes.table}>
@@ -219,6 +335,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                           />
                         ))}
                     </TableBody>
+
                     <TableFooter>
                       <TableRow>
                         <TableCell colSpan={2} className={classes.cell}>
@@ -233,16 +350,18 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                   </Table>
                 </CardContent>
               )}
+
               <CardActions className={classes.actions} disableSpacing>
                 <Tooltip title={t('sharedExtra')}>
                   <IconButton
                     color="secondary"
-                    onClick={(e) => setAnchorEl(e.currentTarget)}
+                    onClick={(event) => setAnchorEl(event.currentTarget)}
                     disabled={!position}
                   >
                     <PendingIcon />
                   </IconButton>
                 </Tooltip>
+
                 <Tooltip title={t('reportReplay')}>
                   <IconButton
                     onClick={() => navigate(`/replay?deviceId=${deviceId}`)}
@@ -251,6 +370,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     <RouteIcon />
                   </IconButton>
                 </Tooltip>
+
                 <Tooltip title={t('commandTitle')}>
                   <IconButton
                     onClick={() => navigate(`/settings/device/${deviceId}/command`)}
@@ -259,21 +379,37 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     <SendIcon />
                   </IconButton>
                 </Tooltip>
-                <Tooltip title={t('sharedEdit')}>
+
+                <Tooltip title={isBlocked ? 'Desbloquear veículo' : 'Bloquear veículo'}>
                   <IconButton
-                    onClick={() => navigate(`/settings/device/${deviceId}`)}
-                    disabled={disableActions || deviceReadonly}
+                    color={isBlocked ? 'error' : 'success'}
+                    onClick={() => setBlockDialogOpen(true)}
+                    disabled={blockSending || !position}
                   >
-                    <EditIcon />
+                    {isBlocked ? <LockIcon /> : <LockOpenIcon />}{' '}
                   </IconButton>
                 </Tooltip>
-                <Tooltip title={t('sharedRemove')}>
+                <Tooltip
+                  title={
+                    anchorState.blockPending
+                      ? 'Fora da área — bloqueio pendente'
+                      : anchorState.active
+                        ? 'Desativar âncora'
+                        : 'Ativar âncora de 100 metros'
+                  }
+                >
                   <IconButton
-                    color="error"
-                    onClick={() => setRemoving(true)}
-                    disabled={disableActions || deviceReadonly}
+                    color={
+                      anchorState.blockPending
+                        ? 'error'
+                        : anchorState.active
+                          ? 'warning'
+                          : 'default'
+                    }
+                    onClick={handleAnchorToggle}
+                    disabled={anchorSending || !position}
                   >
-                    <DeleteIcon />
+                    <AnchorIcon />
                   </IconButton>
                 </Tooltip>
               </CardActions>
@@ -281,6 +417,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
           </Rnd>
         )}
       </div>
+
       {position && (
         <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)}>
           <MenuItem
@@ -289,7 +426,9 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
           >
             {t('linkLiveVideo')}
           </MenuItem>
+
           {!readonly && <MenuItem onClick={handleGeofence}>{t('sharedCreateGeofence')}</MenuItem>}
+
           <MenuItem
             component="a"
             target="_blank"
@@ -297,6 +436,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
           >
             {t('linkGoogleMaps')}
           </MenuItem>
+
           <MenuItem
             component="a"
             target="_blank"
@@ -304,6 +444,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
           >
             {t('linkAppleMaps')}
           </MenuItem>
+
           <MenuItem
             component="a"
             target="_blank"
@@ -311,6 +452,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
           >
             {t('linkStreetView')}
           </MenuItem>
+
           {navigationAppTitle && navigationAppLink && (
             <MenuItem
               component="a"
@@ -322,6 +464,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
               {navigationAppTitle}
             </MenuItem>
           )}
+
           {!shareDisabled && !user.temporary && (
             <MenuItem onClick={() => navigate(`/settings/device/${deviceId}/share`)}>
               <Typography color="secondary">{t('sharedShare')}</Typography>
@@ -329,12 +472,50 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
           )}
         </Menu>
       )}
-      <RemoveDialog
-        open={removing}
-        endpoint="devices"
-        itemId={deviceId}
-        onResult={(removed) => handleRemove(removed)}
-      />
+      <Dialog
+        open={blockDialogOpen}
+        onClose={() => {
+          if (!blockSending) {
+            setBlockDialogOpen(false);
+          }
+        }}
+      >
+        <DialogTitle>{isBlocked ? 'Confirmar desbloqueio' : 'Confirmar bloqueio'}</DialogTitle>
+
+        <DialogContent>
+          <DialogContentText>
+            {isBlocked
+              ? 'Deseja realmente desbloquear este veículo?'
+              : 'Deseja realmente bloquear este veículo?'}
+          </DialogContentText>
+        </DialogContent>
+
+        <DialogActions>
+          <Button onClick={() => setBlockDialogOpen(false)} disabled={blockSending}>
+            Cancelar
+          </Button>
+
+          <Button
+            variant="contained"
+            color={isBlocked ? 'success' : 'error'}
+            onClick={handleBlockToggle}
+            disabled={blockSending}
+            autoFocus
+          >
+            {blockSending ? 'Enviando...' : isBlocked ? 'Desbloquear' : 'Bloquear'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Snackbar
+        open={Boolean(anchorMessage)}
+        autoHideDuration={4000}
+        onClose={() => setAnchorMessage('')}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="success" variant="filled" onClose={() => setAnchorMessage('')}>
+          {anchorMessage}
+        </Alert>
+      </Snackbar>
     </>
   );
 };

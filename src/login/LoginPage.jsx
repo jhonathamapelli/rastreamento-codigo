@@ -207,7 +207,7 @@ const LoginPage = () => {
             <TextField
               required
               error={failed}
-              label={t('userEmail')}
+              label="CPF"
               name="email"
               value={email}
               autoComplete="email"
