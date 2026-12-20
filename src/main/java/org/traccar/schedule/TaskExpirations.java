@@ -15,9 +15,9 @@
  */
 package org.traccar.schedule;
 
-import jakarta.inject.Inject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.traccar.api.signature.TokenPurpose;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
 import org.traccar.mail.MailManager;
@@ -31,6 +31,7 @@ import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
+import jakarta.inject.Inject;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -69,7 +70,7 @@ public class TaskExpirations extends SingleScheduleTask {
     }
 
     private void sendUserExpiration(Server server, User user, String template) throws Exception {
-        var velocityContext = textTemplateFormatter.prepareContext(server, user);
+        var velocityContext = textTemplateFormatter.prepareContext(server, user, TokenPurpose.NOTIFICATIONS);
         velocityContext.put("expiration", user.getExpirationTime());
         var fullMessage = textTemplateFormatter.formatMessage(velocityContext, template, false);
         mailManager.sendMessage(user, true, fullMessage.subject(), fullMessage.body()).get();
@@ -79,7 +80,7 @@ public class TaskExpirations extends SingleScheduleTask {
         var users = storage.getObjects(User.class, new Request(
                 new Columns.All(), new Condition.Permission(User.class, Device.class, device.getId())));
         for (User user : users) {
-            var velocityContext = textTemplateFormatter.prepareContext(server, user);
+            var velocityContext = textTemplateFormatter.prepareContext(server, user, TokenPurpose.NOTIFICATIONS);
             velocityContext.put("expiration", device.getExpirationTime());
             velocityContext.put("device", device);
             var fullMessage = textTemplateFormatter.formatMessage(velocityContext, template, false);
