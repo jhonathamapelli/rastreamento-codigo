@@ -42,7 +42,7 @@ const LogoImage = () => {
   return (
     <img
       className={`${classes.image} ${classes.fallbackImage}`}
-      src="/mapelli.png"
+      src="mapelli.png"
       alt="Mapelli Rastreamento"
     />
   );
