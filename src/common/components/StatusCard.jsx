@@ -28,6 +28,7 @@ import {
   Snackbar,
   Alert,
 } from '@mui/material';
+import { emphasize } from '@mui/material/styles';
 import { makeStyles } from 'tss-react/mui';
 import CloseIcon from '@mui/icons-material/Close';
 import RouteIcon from '@mui/icons-material/Route';
@@ -44,6 +45,7 @@ import usePositionAttributes from '../attributes/usePositionAttributes';
 import { useCatch, useCatchCallback } from '../../reactHelper';
 import { useAttributePreference } from '../util/preferences';
 import fetchOrThrow from '../util/fetchOrThrow';
+import mediaUrl from '../util/mediaUrl';
 
 const useStyles = makeStyles()((theme, { desktopPadding }) => ({
   card: {
@@ -59,9 +61,19 @@ const useStyles = makeStyles()((theme, { desktopPadding }) => ({
   },
   media: {
     height: theme.dimensions.popupImageHeight,
-    '& > div': {
-      color: theme.palette.common.white,
-      mixBlendMode: 'difference',
+    '& p': {
+      color: theme.palette.text.primary,
+      WebkitTextStroke: `2px ${theme.palette.background.paper}`,
+      paintOrder: 'stroke fill',
+    },
+    '& button': {
+      backgroundColor: theme.palette.background.paper,
+      '&:hover': {
+        backgroundColor: emphasize(
+          theme.palette.background.paper,
+          theme.palette.action.hoverOpacity,
+        ),
+      },
     },
   },
   content: {
@@ -125,7 +137,7 @@ const StatusRow = ({ name, content }) => {
 };
 
 const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPadding = 0 }) => {
-  const { classes } = useStyles({ desktopPadding });
+  const { classes, cx } = useStyles({ desktopPadding });
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const t = useTranslation();
@@ -163,13 +175,13 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
 
     const loadAnchorState = async () => {
       try {
-        const response = await fetchOrThrow(`/api/mapelli-anchor?deviceId=${deviceId}`);
+        const response = await fetchOrThrow(`api/mapelli-anchor?deviceId=${deviceId}`);
         const result = await response.json();
 
         if (!cancelled) {
           setAnchorState(result);
 
-          const geofencesResponse = await fetchOrThrow('/api/geofences');
+          const geofencesResponse = await fetchOrThrow('api/geofences');
           dispatch(geofencesActions.refresh(await geofencesResponse.json()));
         }
       } catch {
@@ -203,7 +215,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
     setBlockSending(true);
 
     try {
-      await fetchOrThrow('/api/commands/send', {
+      await fetchOrThrow('api/commands/send', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -230,7 +242,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
     setAnchorSending(true);
 
     try {
-      const response = await fetchOrThrow(`/api/mapelli-anchor?deviceId=${deviceId}`, {
+      const response = await fetchOrThrow(`api/mapelli-anchor?deviceId=${deviceId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -256,7 +268,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
       area: `CIRCLE (${position.latitude} ${position.longitude}, 50)`,
     };
 
-    const response = await fetchOrThrow('/api/geofences', {
+    const response = await fetchOrThrow('api/geofences', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -266,7 +278,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
 
     const item = await response.json();
 
-    await fetchOrThrow('/api/permissions', {
+    await fetchOrThrow('api/permissions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -297,8 +309,8 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
           >
             <Card elevation={3} className={classes.card}>
               <CardMedia
-                className={`draggable-header ${deviceImage ? classes.media : ''}`}
-                image={deviceImage && `/api/media/${device.uniqueId}/${deviceImage}`}
+                className={cx('draggable-header', deviceImage && classes.media)}
+                image={mediaUrl(device?.uniqueId, deviceImage)}
               >
                 <div className={classes.header}>
                   <Typography variant="body2" color="inherit">
