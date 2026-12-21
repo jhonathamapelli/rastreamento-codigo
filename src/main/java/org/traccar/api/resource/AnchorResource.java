@@ -6,15 +6,8 @@
  */
 package org.traccar.api.resource;
 
-import jakarta.inject.Inject;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
 import org.traccar.api.BaseResource;
+import org.traccar.helper.model.PositionUtil;
 import org.traccar.model.Device;
 import org.traccar.model.Geofence;
 import org.traccar.model.ObjectOperation;
@@ -26,6 +19,14 @@ import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -95,9 +96,11 @@ public class AnchorResource extends BaseResource {
             return;
         }
 
-        Position position = storage.getObject(Position.class, new Request(
-                new Columns.All(),
-                new Condition.LatestPositions(device.getId())));
+        // 6.18 grava o positionId do dispositivo em lote; o cache tem a posição mais recente
+        Position position = cacheManager.getPosition(device.getId());
+        if (position == null) {
+            position = PositionUtil.getLatestPosition(storage, device.getId());
+        }
 
         if (position == null) {
             throw new IllegalArgumentException("Device has no position");

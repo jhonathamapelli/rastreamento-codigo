@@ -18,7 +18,6 @@ package org.traccar.protocol;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import org.traccar.BaseProtocolDecoder;
-import org.traccar.session.DeviceSession;
 import org.traccar.NetworkMessage;
 import org.traccar.Protocol;
 import org.traccar.helper.BitUtil;
@@ -30,6 +29,7 @@ import org.traccar.model.CellTower;
 import org.traccar.model.Network;
 import org.traccar.model.Position;
 import org.traccar.model.WifiAccessPoint;
+import org.traccar.session.DeviceSession;
 
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -151,7 +151,8 @@ public class FifotrackProtocolDecoder extends BaseProtocolDecoder {
 
     private void requestPhoto(Channel channel, SocketAddress remoteAddress, String imei, String file) {
         ByteBuf photo = getMediaBuffer();
-        String content = "1,D06," + file + "," + photo.writerIndex() + "," + Math.min(1024, photo.writableBytes());
+        String content = "1,D06," + file + "," + photo.writerIndex() + ","
+                + Math.min(1024, photo.maxWritableBytes());
         sendResponse(channel, remoteAddress, imei, content);
     }
 
@@ -182,7 +183,6 @@ public class FifotrackProtocolDecoder extends BaseProtocolDecoder {
         }
         return null;
     }
-
 
     private Object decodeLocationNew(
             Channel channel, SocketAddress remoteAddress, String sentence) {
@@ -375,8 +375,8 @@ public class FifotrackProtocolDecoder extends BaseProtocolDecoder {
                 parser.nextInt(); // offset
                 parser.nextInt(); // size
                 buf.readerIndex(dataIndex);
-                buf.readBytes(photo, buf.readableBytes() - 3); // ignore checksum
-                if (photo.isWritable()) {
+                photo.writeBytes(buf, buf.readableBytes() - 3); // ignore checksum
+                if (photo.maxWritableBytes() > 0) {
                     requestPhoto(channel, remoteAddress, imei, photoId);
                 } else {
                     Position position = new Position(getProtocolName());
