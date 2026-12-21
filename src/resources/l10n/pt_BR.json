@@ -688,5 +688,7 @@
     "maintenanceByDistance": "Por km",
     "maintenanceByBoth": "Por tempo e km (o que vencer primeiro)",
     "maintenanceCountFrom": "Contar a partir de",
-    "maintenanceEvery": "A cada"
+    "maintenanceEvery": "A cada",
+    "maintenanceRemaining": "Faltam",
+    "maintenanceDue": "Manutenção vencida"
 }

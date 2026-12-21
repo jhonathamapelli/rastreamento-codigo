@@ -688,5 +688,7 @@
     "maintenanceByDistance": "By distance",
     "maintenanceByBoth": "By time and distance (whichever comes first)",
     "maintenanceCountFrom": "Count from",
-    "maintenanceEvery": "Every"
+    "maintenanceEvery": "Every",
+    "maintenanceRemaining": "Remaining",
+    "maintenanceDue": "Maintenance due"
 }
