@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import {
   Box,
   Button,
@@ -16,9 +17,11 @@ import fetchOrThrow from '../util/fetchOrThrow';
 import { useRestriction } from '../util/permissions';
 import { useCatch } from '../../reactHelper';
 
-// Mapelli: progresso das manutenções do veículo (0 a 100%)
-const MaintenanceProgress = ({ deviceId }) => {
+// Mapelli: progresso das manutenções (0 a 100%).
+// Com deviceId: manutenções do veículo (cartão). Com maintenanceId: veículos da manutenção (lista).
+const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
   const t = useTranslation();
+  const devices = useSelector((state) => state.devices.items);
   const distanceUnit = useAttributePreference('distanceUnit');
   const readonly = useRestriction('readonly');
   const [items, setItems] = useState([]);
@@ -26,10 +29,10 @@ const MaintenanceProgress = ({ deviceId }) => {
   const [reloadKey, setReloadKey] = useState(0);
 
   const handleReset = useCatch(async () => {
-    const maintenanceId = resetItem.id;
+    const { id, deviceId: itemDeviceId } = resetItem;
     setResetItem(null);
     await fetchOrThrow(
-      `api/mapelli-maintenance/reset?deviceId=${deviceId}&maintenanceId=${maintenanceId}`,
+      `api/mapelli-maintenance/reset?deviceId=${itemDeviceId}&maintenanceId=${id}`,
       { method: 'POST' },
     );
     setReloadKey((key) => key + 1);
@@ -39,7 +42,11 @@ const MaintenanceProgress = ({ deviceId }) => {
     let cancelled = false;
     const load = async () => {
       try {
-        const response = await fetchOrThrow(`api/mapelli-maintenance?deviceId=${deviceId}`);
+        const response = await fetchOrThrow(
+          maintenanceId
+            ? `api/mapelli-maintenance/progress?maintenanceId=${maintenanceId}`
+            : `api/mapelli-maintenance?deviceId=${deviceId}`,
+        );
         const result = await response.json();
         if (!cancelled) {
           setItems(result);
@@ -54,7 +61,10 @@ const MaintenanceProgress = ({ deviceId }) => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [deviceId, reloadKey]);
+  }, [deviceId, maintenanceId, reloadKey]);
+
+  const itemTitle = (item) =>
+    maintenanceId ? devices[item.deviceId]?.name || item.deviceId : item.name;
 
   if (!items.length) {
     return null;
@@ -86,9 +96,9 @@ const MaintenanceProgress = ({ deviceId }) => {
           color = 'warning';
         }
         return (
-          <Box key={item.id} sx={{ py: 0.5 }}>
+          <Box key={`${item.id}-${item.deviceId}`} sx={{ py: 0.5, minWidth: 180 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-              <Typography variant="body2">{item.name}</Typography>
+              <Typography variant="body2">{itemTitle(item)}</Typography>
               <Typography variant="body2" color="text.secondary">
                 {percent}%
               </Typography>
@@ -114,7 +124,8 @@ const MaintenanceProgress = ({ deviceId }) => {
       <Dialog open={!!resetItem} onClose={() => setResetItem(null)}>
         <DialogContent>
           <DialogContentText>
-            {resetItem && `${t('maintenanceDoneConfirm')} "${resetItem.name}"?`}
+            {resetItem &&
+              `${t('maintenanceDoneConfirm')} "${resetItem.name}" (${devices[resetItem.deviceId]?.name || ''})?`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>

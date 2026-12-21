@@ -15,6 +15,7 @@ import SearchHeader from './components/SearchHeader';
 import useSettingsStyles from './common/useSettingsStyles';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { MAPELLI_TYPE, MAPELLI_DISTANCE_KEY } from './MaintenancePage';
+import MaintenanceProgress from '../common/components/MaintenanceProgress';
 
 const MaintenacesPage = () => {
   const { classes } = useSettingsStyles();
@@ -107,6 +108,7 @@ const MaintenacesPage = () => {
             <TableCell>{t('sharedType')}</TableCell>
             <TableCell>{t('maintenanceStart')}</TableCell>
             <TableCell>{t('maintenancePeriod')}</TableCell>
+            <TableCell>{t('maintenanceProgress')}</TableCell>
             <TableCell className={classes.columnAction} />
           </TableRow>
         </TableHead>
@@ -119,6 +121,9 @@ const MaintenacesPage = () => {
                 <TableCell>{values.type}</TableCell>
                 <TableCell>{values.start}</TableCell>
                 <TableCell>{values.period}</TableCell>
+                <TableCell>
+                  {item.type === MAPELLI_TYPE && <MaintenanceProgress maintenanceId={item.id} />}
+                </TableCell>
                 <TableCell className={classes.columnAction} padding="none">
                   <CollectionActions
                     itemId={item.id}
@@ -131,7 +136,7 @@ const MaintenacesPage = () => {
             );
           })}
           {hasMore && (
-            <TableShimmer ref={items.length > 0 ? sentinelRef : null} columns={5} endAction />
+            <TableShimmer ref={items.length > 0 ? sentinelRef : null} columns={6} endAction />
           )}
         </TableBody>
       </Table>

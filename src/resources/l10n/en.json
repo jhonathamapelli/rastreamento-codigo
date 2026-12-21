@@ -691,6 +691,8 @@
     "maintenanceEvery": "Every",
     "maintenanceRemaining": "Remaining",
     "maintenanceDue": "Maintenance due",
+    "maintenanceProgress": "Progress",
+    "maintenanceShowOnCard": "Show the bar on the vehicle card",
     "maintenanceDone": "Maintenance done",
     "maintenanceDoneConfirm": "Confirm it was done and restart the count of",
     "eventMapelliMaintenanceReset": "Maintenance done"

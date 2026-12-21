@@ -13,6 +13,8 @@ import {
   MenuItem,
   Select,
   Autocomplete,
+  Checkbox,
+  FormControlLabel,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import EditItemView from './components/EditItemView';
@@ -33,6 +35,7 @@ import fetchOrThrow from '../common/util/fetchOrThrow';
 // Mapelli: maintenance counted from its creation date, by time, by km or by both
 export const MAPELLI_TYPE = 'mapelliInterval';
 export const MAPELLI_DISTANCE_KEY = 'mapelliDistancePeriod';
+export const MAPELLI_HIDE_ON_CARD_KEY = 'mapelliHideOnCard';
 const DAY = 86400000;
 
 const MaintenancePage = () => {
@@ -126,6 +129,8 @@ const MaintenancePage = () => {
 
   const otherAttributes = { ...item?.attributes };
   delete otherAttributes[MAPELLI_DISTANCE_KEY];
+  delete otherAttributes[MAPELLI_HIDE_ON_CARD_KEY];
+  const hideOnCard = !!item?.attributes?.[MAPELLI_HIDE_ON_CARD_KEY];
 
   const convertToList = (attributes) => {
     const otherList = [];
@@ -280,6 +285,25 @@ const MaintenancePage = () => {
                   />
                 </>
               )}
+              {mapelli && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={!hideOnCard}
+                      onChange={(e) =>
+                        setItem({
+                          ...item,
+                          attributes: {
+                            ...item.attributes,
+                            [MAPELLI_HIDE_ON_CARD_KEY]: !e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                  }
+                  label={t('maintenanceShowOnCard')}
+                />
+              )}
               <Autocomplete
                 multiple
                 options={Object.values(devices)}
@@ -298,7 +322,11 @@ const MaintenancePage = () => {
               setItem({
                 ...item,
                 attributes: mapelli
-                  ? { ...attributes, [MAPELLI_DISTANCE_KEY]: distancePeriod }
+                  ? {
+                      ...attributes,
+                      [MAPELLI_DISTANCE_KEY]: distancePeriod,
+                      [MAPELLI_HIDE_ON_CARD_KEY]: hideOnCard,
+                    }
                   : attributes,
               })
             }
