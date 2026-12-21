@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useSelector } from 'react-redux';
+import { useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
   Accordion,
@@ -10,6 +12,7 @@ import {
   InputLabel,
   MenuItem,
   Select,
+  Autocomplete,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import EditItemView from './components/EditItemView';
@@ -24,6 +27,8 @@ import { useTranslation } from '../common/components/LocalizationProvider';
 import usePositionAttributes from '../common/attributes/usePositionAttributes';
 import SettingsMenu from './components/SettingsMenu';
 import useSettingsStyles from './common/useSettingsStyles';
+import { useAsyncTask } from '../reactHelper';
+import fetchOrThrow from '../common/util/fetchOrThrow';
 
 // Mapelli: maintenance counted from its creation date, by time, by km or by both
 export const MAPELLI_TYPE = 'mapelliInterval';
@@ -44,6 +49,41 @@ const MaintenancePage = () => {
     attributes: {},
   }));
   const units = useAttributeUnits();
+
+  // Mapelli: veículos vinculados direto no cadastro da manutenção
+  const { id } = useParams();
+  const devices = useSelector((state) => state.devices.items);
+  const [deviceIds, setDeviceIds] = useState([]);
+  const [originalDeviceIds, setOriginalDeviceIds] = useState([]);
+
+  useAsyncTask(
+    async ({ signal }) => {
+      if (id) {
+        const response = await fetchOrThrow(`api/mapelli-maintenance/devices?maintenanceId=${id}`, {
+          signal,
+        });
+        const linked = await response.json();
+        setDeviceIds(linked);
+        setOriginalDeviceIds(linked);
+      }
+    },
+    [id],
+  );
+
+  const saveDevices = async (saved) => {
+    const request = (method, deviceId) =>
+      fetchOrThrow('api/permissions', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, maintenanceId: saved.id }),
+      });
+    await Promise.all([
+      ...deviceIds.filter((it) => !originalDeviceIds.includes(it)).map((it) => request('POST', it)),
+      ...originalDeviceIds
+        .filter((it) => !deviceIds.includes(it))
+        .map((it) => request('DELETE', it)),
+    ]);
+  };
 
   const mapelli = item?.type === MAPELLI_TYPE;
   const distancePeriod = item?.attributes?.[MAPELLI_DISTANCE_KEY] || 0;
@@ -141,6 +181,7 @@ const MaintenancePage = () => {
       item={item}
       setItem={setItem}
       defaultItem={defaultItem}
+      onItemSaved={saveDevices}
       validate={validate}
       menu={<SettingsMenu />}
       breadcrumbs={['settingsTitle', 'sharedMaintenance']}
@@ -239,6 +280,16 @@ const MaintenancePage = () => {
                   />
                 </>
               )}
+              <Autocomplete
+                multiple
+                options={Object.values(devices)}
+                getOptionLabel={(device) => device.name}
+                isOptionEqualToValue={(a, b) => a.id === b.id}
+                value={deviceIds.map((it) => devices[it]).filter(Boolean)}
+                onChange={(_, value) => setDeviceIds(value.map((device) => device.id))}
+                slotProps={{ chip: { size: 'small' } }}
+                renderInput={(params) => <TextField {...params} label={t('deviceTitle')} />}
+              />
             </AccordionDetails>
           </Accordion>
           <EditAttributesAccordion
