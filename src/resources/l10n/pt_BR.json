@@ -690,5 +690,8 @@
     "maintenanceCountFrom": "Contar a partir de",
     "maintenanceEvery": "A cada",
     "maintenanceRemaining": "Faltam",
-    "maintenanceDue": "Manutenção vencida"
+    "maintenanceDue": "Manutenção vencida",
+    "maintenanceDone": "Manutenção feita",
+    "maintenanceDoneConfirm": "Confirmar que foi feita e zerar a contagem de",
+    "eventMapelliMaintenanceReset": "Manutenção feita"
 }

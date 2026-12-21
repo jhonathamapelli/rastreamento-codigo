@@ -1,15 +1,39 @@
 import { useEffect, useState } from 'react';
-import { Box, LinearProgress, Typography } from '@mui/material';
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  LinearProgress,
+  Typography,
+} from '@mui/material';
 import { useTranslation } from './LocalizationProvider';
 import { useAttributePreference } from '../util/preferences';
 import { distanceFromMeters, distanceUnitString } from '../util/converter';
 import fetchOrThrow from '../util/fetchOrThrow';
+import { useRestriction } from '../util/permissions';
+import { useCatch } from '../../reactHelper';
 
 // Mapelli: progresso das manutenções do veículo (0 a 100%)
 const MaintenanceProgress = ({ deviceId }) => {
   const t = useTranslation();
   const distanceUnit = useAttributePreference('distanceUnit');
+  const readonly = useRestriction('readonly');
   const [items, setItems] = useState([]);
+  const [resetItem, setResetItem] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleReset = useCatch(async () => {
+    const maintenanceId = resetItem.id;
+    setResetItem(null);
+    await fetchOrThrow(
+      `api/mapelli-maintenance/reset?deviceId=${deviceId}&maintenanceId=${maintenanceId}`,
+      { method: 'POST' },
+    );
+    setReloadKey((key) => key + 1);
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -30,7 +54,7 @@ const MaintenanceProgress = ({ deviceId }) => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [deviceId]);
+  }, [deviceId, reloadKey]);
 
   if (!items.length) {
     return null;
@@ -70,12 +94,36 @@ const MaintenanceProgress = ({ deviceId }) => {
               </Typography>
             </Box>
             <LinearProgress variant="determinate" value={Math.min(percent, 100)} color={color} />
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="text.secondary" component="div">
               {percent >= 100 ? t('maintenanceDue') : remainingText(item)}
             </Typography>
+            {!readonly && (
+              <Box sx={{ textAlign: 'right' }}>
+                <Button
+                  size="small"
+                  sx={{ py: 0, textTransform: 'none' }}
+                  onClick={() => setResetItem(item)}
+                >
+                  {t('maintenanceDone')}
+                </Button>
+              </Box>
+            )}
           </Box>
         );
       })}
+      <Dialog open={!!resetItem} onClose={() => setResetItem(null)}>
+        <DialogContent>
+          <DialogContentText>
+            {resetItem && `${t('maintenanceDoneConfirm')} "${resetItem.name}"?`}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setResetItem(null)}>{t('sharedCancel')}</Button>
+          <Button onClick={handleReset} variant="contained">
+            {t('maintenanceDone')}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };
