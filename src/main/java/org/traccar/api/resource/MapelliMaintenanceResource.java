@@ -9,6 +9,7 @@ import org.traccar.handler.events.MapelliMaintenanceTracker;
 import org.traccar.model.Device;
 import org.traccar.model.Maintenance;
 import org.traccar.model.Position;
+import org.traccar.model.User;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Path("mapelli-maintenance")
 @Produces(MediaType.APPLICATION_JSON)
@@ -49,6 +51,23 @@ public class MapelliMaintenanceResource extends BaseResource {
             }
         }
         return position;
+    }
+
+    @Path("devices")
+    @GET
+    public List<Long> getDevices(@QueryParam("maintenanceId") long maintenanceId) throws StorageException {
+        permissionsService.checkPermission(Maintenance.class, getUserId(), maintenanceId);
+        var linkedDevices = storage.getObjects(Device.class, new Request(
+                new Columns.Include("id"),
+                new Condition.Permission(Device.class, Maintenance.class, maintenanceId).excludeGroups()));
+        var ids = linkedDevices.stream().map(Device::getId);
+        if (permissionsService.notAdmin(getUserId())) {
+            var allowed = storage.getObjects(Device.class, new Request(
+                    new Columns.Include("id"), new Condition.Permission(User.class, getUserId(), Device.class)))
+                    .stream().map(Device::getId).collect(Collectors.toSet());
+            ids = ids.filter(allowed::contains);
+        }
+        return ids.toList();
     }
 
     @GET
