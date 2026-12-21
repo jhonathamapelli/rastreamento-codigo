@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes, useSearchParams } from 'react-router-dom';
+import { Route, Routes, useMatch, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import MainPage from './main/MainPage';
 import App from './App';
@@ -31,6 +31,7 @@ const SummaryReportPage = lazy(() => import('./reports/SummaryReportPage'));
 const ChartReportPage = lazy(() => import('./reports/ChartReportPage'));
 const DriversPage = lazy(() => import('./settings/DriversPage'));
 const DriverPage = lazy(() => import('./settings/DriverPage'));
+const ProtocolsPage = lazy(() => import('./settings/ProtocolsPage'));
 const CalendarsPage = lazy(() => import('./settings/CalendarsPage'));
 const CalendarPage = lazy(() => import('./settings/CalendarPage'));
 const ComputedAttributesPage = lazy(() => import('./settings/ComputedAttributesPage'));
@@ -39,11 +40,15 @@ const MaintenancesPage = lazy(() => import('./settings/MaintenancesPage'));
 const MaintenancePage = lazy(() => import('./settings/MaintenancePage'));
 const CommandsPage = lazy(() => import('./settings/CommandsPage'));
 const CommandPage = lazy(() => import('./settings/CommandPage'));
+const DeviceStatisticsPage = lazy(() => import('./reports/DeviceStatisticsPage'));
 const StatisticsPage = lazy(() => import('./reports/StatisticsPage'));
 const LoginPage = lazy(() => import('./login/LoginPage'));
 const RegisterPage = lazy(() => import('./login/RegisterPage'));
+const UnsubscribePage = lazy(() => import('./login/UnsubscribePage'));
 const ResetPasswordPage = lazy(() => import('./login/ResetPasswordPage'));
+const PointsPage = lazy(() => import('./other/PointsPage'));
 const GeofencesPage = lazy(() => import('./other/GeofencesPage'));
+const PointPage = lazy(() => import('./settings/PointPage'));
 const GeofencePage = lazy(() => import('./settings/GeofencePage'));
 const EventPage = lazy(() => import('./other/EventPage'));
 const PreferencesPage = lazy(() => import('./settings/PreferencesPage'));
@@ -69,9 +74,11 @@ const Navigation = () => {
 
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const hasQueryParams = ['locale', 'token', 'uniqueId', 'openid'].some((key) =>
-    searchParams.has(key),
-  );
+  const unsubscribePage = useMatch('/unsubscribe');
+  const resetPasswordPage = useMatch('/reset-password');
+  const hasLoginToken = !unsubscribePage && !resetPasswordPage && searchParams.has('token');
+  const hasQueryParams =
+    hasLoginToken || ['locale', 'uniqueId', 'openid'].some((key) => searchParams.has(key));
 
   useAsyncTask(
     async ({ signal }) => {
@@ -86,15 +93,15 @@ const Navigation = () => {
         newParams.delete('locale');
       }
 
-      if (searchParams.has('token')) {
+      if (hasLoginToken) {
         const token = searchParams.get('token');
-        await fetch(`/api/session?token=${encodeURIComponent(token)}`, { signal });
+        await fetch(`api/session?token=${encodeURIComponent(token)}`, { signal });
         newParams.delete('token');
       }
 
       if (searchParams.has('uniqueId')) {
         const response = await fetchOrThrow(
-          `/api/devices?uniqueId=${searchParams.get('uniqueId')}`,
+          `api/devices?uniqueId=${searchParams.get('uniqueId')}`,
           { signal },
         );
         const items = await response.json();
@@ -113,7 +120,7 @@ const Navigation = () => {
 
       setSearchParams(newParams, { replace: true });
     },
-    [hasQueryParams, searchParams, setSearchParams, dispatch, setLocalLanguage],
+    [hasQueryParams, hasLoginToken, searchParams, setSearchParams, dispatch, setLocalLanguage],
   );
 
   if (hasQueryParams) {
@@ -125,6 +132,7 @@ const Navigation = () => {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/unsubscribe" element={<UnsubscribePage />} />
         <Route path="/change-server" element={<ChangeServerPage />} />
         <Route path="/" element={<App />}>
           <Route index element={<MainPage />} />
@@ -133,6 +141,7 @@ const Navigation = () => {
           <Route path="network/:positionId" element={<NetworkPage />} />
           <Route path="event/:id" element={<EventPage />} />
           <Route path="replay" element={<ReplayPage />} />
+          <Route path="points" element={<PointsPage />} />
           <Route path="geofences" element={<GeofencesPage />} />
           <Route path="emulator" element={<EmulatorPage />} />
           <Route path="stream" element={<StreamPage />} />
@@ -141,6 +150,7 @@ const Navigation = () => {
             <Route path=":type/:id/share" element={<SharePage />} />
             <Route path="accumulators/:deviceId" element={<AccumulatorsPage />} />
             <Route path="announcement" element={<AnnouncementPage />} />
+            <Route path="protocols" element={<ProtocolsPage />} />
             <Route path="calendars" element={<CalendarsPage />} />
             <Route path="calendar/:id" element={<CalendarPage />} />
             <Route path="calendar" element={<CalendarPage />} />
@@ -158,6 +168,8 @@ const Navigation = () => {
             <Route path="drivers" element={<DriversPage />} />
             <Route path="driver/:id" element={<DriverPage />} />
             <Route path="driver" element={<DriverPage />} />
+            <Route path="point/:id" element={<PointPage />} />
+            <Route path="point" element={<PointPage />} />
             <Route path="geofence/:id" element={<GeofencePage />} />
             <Route path="geofence" element={<GeofencePage />} />
             <Route path="groups" element={<GroupsPage />} />
@@ -190,6 +202,7 @@ const Navigation = () => {
             <Route path="trips" element={<TripReportPage />} />
             <Route path="scheduled" element={<ScheduledPage />} />
             <Route path="statistics" element={<StatisticsPage />} />
+            <Route path="device-statistics" element={<DeviceStatisticsPage />} />
             <Route path="audit" element={<AuditPage />} />
             <Route path="logs" element={<LogsPage />} />
           </Route>
