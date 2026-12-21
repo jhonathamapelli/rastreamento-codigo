@@ -117,6 +117,8 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
       {items.map((item) => {
         const hasProgress = item.progress != null;
         const percent = Math.round((item.progress || 0) * 100);
+        // barra regressiva: mostra a vida restante, de 100% até 0%
+        const remaining = Math.max(0, 100 - percent);
         let color = 'primary';
         if (percent >= 100) {
           color = 'error';
@@ -129,12 +131,12 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
               <Typography variant="body2">{itemTitle(item)}</Typography>
               {hasProgress && (
                 <Typography variant="body2" color="text.secondary">
-                  {percent}%
+                  {remaining}%
                 </Typography>
               )}
             </Box>
             {hasProgress && (
-              <LinearProgress variant="determinate" value={Math.min(percent, 100)} color={color} />
+              <LinearProgress variant="determinate" value={remaining} color={color} />
             )}
             {item.consumable && (
               <Typography variant="caption" color="text.secondary" component="div">

@@ -703,7 +703,7 @@
     "maintenanceLasted": "Lasted",
     "maintenanceOptional": "optional",
     "maintenanceClose": "Close",
-    "maintenanceProgress": "Progress",
+    "maintenanceProgress": "Remaining",
     "maintenanceShowOnCard": "Show on the vehicle card",
     "maintenanceDone": "Maintenance done",
     "maintenanceDoneConfirm": "Confirm it was done and restart the count of",
