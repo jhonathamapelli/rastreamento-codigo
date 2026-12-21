@@ -703,7 +703,7 @@
     "maintenanceLasted": "Durou",
     "maintenanceOptional": "opcional",
     "maintenanceClose": "Fechar",
-    "maintenanceProgress": "Progresso",
+    "maintenanceProgress": "Restante",
     "maintenanceShowOnCard": "Mostrar no cartão do veículo",
     "maintenanceDone": "Manutenção feita",
     "maintenanceDoneConfirm": "Confirmar que foi feita e zerar a contagem de",
