@@ -190,10 +190,11 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
           {historyItem && `${historyItem.name} · ${devices[historyItem.deviceId]?.name || ''}`}
         </DialogTitle>
         <DialogContent>
-          {history && history.length === 0 && (
+          {historyItem && history && history.length === 0 && (
             <DialogContentText>{t('maintenanceHistoryEmpty')}</DialogContentText>
           )}
-          {history &&
+          {historyItem &&
+            history &&
             history.map((entry) => (
               <Box key={entry.time} sx={{ py: 0.5 }}>
                 <Typography variant="body2">
