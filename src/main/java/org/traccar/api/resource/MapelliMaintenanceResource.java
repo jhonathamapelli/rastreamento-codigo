@@ -1,0 +1,101 @@
+/*
+ * Mapelli: progress of the maintenances of a device (time / distance until the next one).
+ */
+package org.traccar.api.resource;
+
+import org.traccar.api.BaseResource;
+import org.traccar.handler.events.MaintenanceEventHandler;
+import org.traccar.handler.events.MapelliMaintenanceTracker;
+import org.traccar.model.Device;
+import org.traccar.model.Maintenance;
+import org.traccar.model.Position;
+import org.traccar.session.cache.CacheManager;
+import org.traccar.storage.StorageException;
+import org.traccar.storage.query.Columns;
+import org.traccar.storage.query.Condition;
+import org.traccar.storage.query.Request;
+
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Path("mapelli-maintenance")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public class MapelliMaintenanceResource extends BaseResource {
+
+    @Inject
+    private CacheManager cacheManager;
+
+    @Inject
+    private MapelliMaintenanceTracker tracker;
+
+    private Position getLatestPosition(long deviceId) throws StorageException {
+        Position position = cacheManager.getPosition(deviceId);
+        if (position == null) {
+            Device device = storage.getObject(Device.class, new Request(
+                    new Columns.All(), new Condition.Equals("id", deviceId)));
+            if (device != null && device.getPositionId() > 0) {
+                position = storage.getObject(Position.class, new Request(
+                        new Columns.All(), new Condition.Equals("id", device.getPositionId())));
+            }
+        }
+        return position;
+    }
+
+    @GET
+    public List<Map<String, Object>> get(@QueryParam("deviceId") long deviceId) throws StorageException {
+        permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        Position position = getLatestPosition(deviceId);
+        if (position == null) {
+            return result;
+        }
+
+        var maintenances = storage.getObjects(Maintenance.class, new Request(
+                new Columns.All(), new Condition.Permission(Device.class, deviceId, Maintenance.class)));
+        for (Maintenance maintenance : maintenances) {
+            if (!MaintenanceEventHandler.TYPE_MAPELLI.equals(maintenance.getType())) {
+                continue;
+            }
+            MapelliMaintenanceTracker.Baseline baseline = tracker.getBaseline(maintenance, position, null);
+            if (baseline == null) {
+                continue;
+            }
+
+            long timePeriod = (long) maintenance.getPeriod();
+            double distancePeriod = maintenance.getDouble(MaintenanceEventHandler.KEY_DISTANCE_PERIOD);
+            long time = Math.max(System.currentTimeMillis(), position.getDeviceTime().getTime());
+            long timeDone = Math.max(0, time - baseline.time());
+            double distanceDone = Math.max(0, position.getDouble(Position.KEY_TOTAL_DISTANCE) - baseline.distance());
+
+            double progress = 0;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", maintenance.getId());
+            item.put("name", maintenance.getName());
+            if (timePeriod > 0) {
+                item.put("timePeriod", timePeriod);
+                item.put("timeRemaining", Math.max(0, timePeriod - timeDone));
+                progress = Math.max(progress, (double) timeDone / timePeriod);
+            }
+            if (distancePeriod > 0) {
+                item.put("distancePeriod", distancePeriod);
+                item.put("distanceRemaining", Math.max(0, distancePeriod - distanceDone));
+                progress = Math.max(progress, distanceDone / distancePeriod);
+            }
+            item.put("progress", Math.min(1, progress));
+            result.add(item);
+        }
+        return result;
+    }
+
+}

@@ -16,27 +16,14 @@
  */
 package org.traccar.handler.events;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.traccar.model.Event;
 import org.traccar.model.Maintenance;
 import org.traccar.model.Position;
 import org.traccar.session.cache.CacheManager;
-import org.traccar.storage.Storage;
-import org.traccar.storage.StorageException;
-import org.traccar.storage.query.Columns;
-import org.traccar.storage.query.Condition;
-import org.traccar.storage.query.Order;
-import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
-import java.util.Date;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class MaintenanceEventHandler extends BasePositionEventHandler {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(MaintenanceEventHandler.class);
 
     /**
      * Mapelli: maintenance counted from its creation date, by time, by distance or by both
@@ -49,16 +36,12 @@ public class MaintenanceEventHandler extends BasePositionEventHandler {
     public static final String KEY_DISTANCE_PERIOD = "mapelliDistancePeriod";
     public static final String KEY_REASON = "mapelliReason";
 
-    private record Baseline(double start, long time, double distance) {
-    }
-
-    private final Storage storage;
-    private final Map<String, Baseline> baselines = new ConcurrentHashMap<>();
+    private final MapelliMaintenanceTracker tracker;
 
     @Inject
-    public MaintenanceEventHandler(CacheManager cacheManager, Storage storage) {
+    public MaintenanceEventHandler(CacheManager cacheManager, MapelliMaintenanceTracker tracker) {
         super(cacheManager);
-        this.storage = storage;
+        this.tracker = tracker;
     }
 
     @Override
@@ -110,7 +93,7 @@ public class MaintenanceEventHandler extends BasePositionEventHandler {
             return;
         }
 
-        Baseline baseline = getBaseline(maintenance, position, lastPosition);
+        MapelliMaintenanceTracker.Baseline baseline = tracker.getBaseline(maintenance, position, lastPosition);
         if (baseline == null) {
             return;
         }
@@ -125,72 +108,8 @@ public class MaintenanceEventHandler extends BasePositionEventHandler {
             event.set(Position.KEY_TOTAL_DISTANCE, distance);
             event.set(KEY_REASON, distanceDue ? "distance" : "time");
             callback.eventDetected(event);
-            baselines.put(baselineKey(maintenance, position.getDeviceId()),
-                    new Baseline(maintenance.getStart(), time, distance));
+            tracker.reset(maintenance, position.getDeviceId(), time, distance);
         }
-    }
-
-    private static String baselineKey(Maintenance maintenance, long deviceId) {
-        return maintenance.getId() + ":" + deviceId;
-    }
-
-    private Baseline getBaseline(Maintenance maintenance, Position position, Position lastPosition) {
-        String key = baselineKey(maintenance, position.getDeviceId());
-        Baseline baseline = baselines.get(key);
-        if (baseline == null || baseline.start() != maintenance.getStart()) {
-            try {
-                baseline = loadBaseline(maintenance, position, lastPosition);
-            } catch (StorageException e) {
-                LOGGER.warn("Maintenance baseline error", e);
-                return null;
-            }
-            baselines.put(key, baseline);
-        }
-        return baseline;
-    }
-
-    private Baseline loadBaseline(
-            Maintenance maintenance, Position position, Position lastPosition) throws StorageException {
-
-        long deviceId = position.getDeviceId();
-        Date start = new Date((long) maintenance.getStart());
-
-        // last time this maintenance was reported for the device restarts the counter
-        Event lastEvent = storage.getObject(Event.class, new Request(
-                new Columns.All(),
-                new Condition.And(
-                        new Condition.Equals("deviceId", deviceId),
-                        new Condition.And(
-                                new Condition.Equals("maintenanceId", maintenance.getId()),
-                                new Condition.Compare("eventTime", ">=", start))),
-                new Order("eventTime", true, 1)));
-        if (lastEvent != null && lastEvent.hasAttribute(Position.KEY_TOTAL_DISTANCE)) {
-            return new Baseline(
-                    maintenance.getStart(), lastEvent.getEventTime().getTime(),
-                    lastEvent.getDouble(Position.KEY_TOTAL_DISTANCE));
-        }
-
-        // otherwise the counter starts at the creation date: distance of the device at that moment
-        Position reference = storage.getObject(Position.class, new Request(
-                new Columns.All(),
-                new Condition.And(
-                        new Condition.Equals("deviceId", deviceId),
-                        new Condition.Compare("fixTime", "<=", start)),
-                new Order("fixTime", true, 1)));
-        if (reference == null) {
-            reference = storage.getObject(Position.class, new Request(
-                    new Columns.All(),
-                    new Condition.And(
-                            new Condition.Equals("deviceId", deviceId),
-                            new Condition.Compare("fixTime", ">=", start)),
-                    new Order("fixTime", false, 1)));
-        }
-        if (reference == null) {
-            reference = lastPosition != null ? lastPosition : position;
-        }
-        return new Baseline(
-                maintenance.getStart(), (long) maintenance.getStart(),
-                reference.getDouble(Position.KEY_TOTAL_DISTANCE));
     }
 
 }

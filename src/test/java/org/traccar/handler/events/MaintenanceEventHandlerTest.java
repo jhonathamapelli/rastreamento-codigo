@@ -40,7 +40,7 @@ public class MaintenanceEventHandlerTest extends BaseTest {
         var cacheManager = mock(CacheManager.class);
         when(cacheManager.getDeviceObjects(anyLong(), eq(Maintenance.class))).thenReturn(maintenances);
         when(cacheManager.getPosition(anyLong())).thenReturn(lastPosition);
-        MaintenanceEventHandler eventHandler = new MaintenanceEventHandler(cacheManager, mock(Storage.class));
+        MaintenanceEventHandler eventHandler = new MaintenanceEventHandler(cacheManager, new MapelliMaintenanceTracker(mock(Storage.class)));
 
         when(maintenance.getStart()).thenReturn(10000.0);
         when(maintenance.getPeriod()).thenReturn(2000.0);
@@ -87,7 +87,7 @@ public class MaintenanceEventHandlerTest extends BaseTest {
         when(cacheManager.getPosition(anyLong())).thenAnswer(invocation -> last[0]);
         var storage = mock(Storage.class);
         when(storage.getObject(eq(Position.class), any())).thenReturn(reference);
-        return new MaintenanceEventHandler(cacheManager, storage);
+        return new MaintenanceEventHandler(cacheManager, new MapelliMaintenanceTracker(storage));
     }
 
     private Maintenance mapelliMaintenance(long start, long timePeriod, double distancePeriod) {
