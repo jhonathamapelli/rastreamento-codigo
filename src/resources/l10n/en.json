@@ -683,5 +683,10 @@
     "categoryVan": "Van",
     "categoryScooter": "Scooter",
     "maintenanceStart": "Start",
-    "maintenancePeriod": "Period"
+    "maintenancePeriod": "Period",
+    "maintenanceByTime": "By time",
+    "maintenanceByDistance": "By distance",
+    "maintenanceByBoth": "By time and distance (whichever comes first)",
+    "maintenanceCountFrom": "Count from",
+    "maintenanceEvery": "Every"
 }

@@ -25,6 +25,11 @@ import usePositionAttributes from '../common/attributes/usePositionAttributes';
 import SettingsMenu from './components/SettingsMenu';
 import useSettingsStyles from './common/useSettingsStyles';
 
+// Mapelli: maintenance counted from its creation date, by time, by km or by both
+export const MAPELLI_TYPE = 'mapelliInterval';
+export const MAPELLI_DISTANCE_KEY = 'mapelliDistancePeriod';
+const DAY = 86400000;
+
 const MaintenancePage = () => {
   const { classes } = useSettingsStyles();
   const t = useTranslation();
@@ -32,7 +37,55 @@ const MaintenancePage = () => {
   const positionAttributes = usePositionAttributes(t);
 
   const [item, setItem] = useState();
+  const [defaultItem] = useState(() => ({
+    type: MAPELLI_TYPE,
+    start: Date.now(),
+    period: 0,
+    attributes: {},
+  }));
   const units = useAttributeUnits();
+
+  const mapelli = item?.type === MAPELLI_TYPE;
+  const distancePeriod = item?.attributes?.[MAPELLI_DISTANCE_KEY] || 0;
+  const [mode, setMode] = useState();
+  const currentMode =
+    mode ||
+    (item?.period > 0 && distancePeriod > 0 && 'both') ||
+    (distancePeriod > 0 && 'distance') ||
+    (item?.period > 0 && 'time') ||
+    'distance';
+  const showTime = currentMode === 'time' || currentMode === 'both';
+  const showDistance = currentMode === 'distance' || currentMode === 'both';
+
+  const setDistancePeriod = (value) =>
+    setItem({
+      ...item,
+      attributes: { ...item.attributes, [MAPELLI_DISTANCE_KEY]: value },
+    });
+
+  const handleModeChange = (value) => {
+    setMode(value);
+    setItem({
+      ...item,
+      period: value === 'distance' ? 0 : item.period,
+      attributes: {
+        ...item.attributes,
+        [MAPELLI_DISTANCE_KEY]: value === 'time' ? 0 : distancePeriod,
+      },
+    });
+  };
+
+  const handleStartChange = (value) => {
+    if (!value) {
+      return;
+    }
+    const date = dayjs(value, 'YYYY-MM-DD');
+    // counting from today means counting from now
+    setItem({ ...item, start: date.isSame(dayjs(), 'day') ? Date.now() : date.valueOf() });
+  };
+
+  const otherAttributes = { ...item?.attributes };
+  delete otherAttributes[MAPELLI_DISTANCE_KEY];
 
   const convertToList = (attributes) => {
     const otherList = [];
@@ -72,13 +125,22 @@ const MaintenancePage = () => {
     return attributeToRaw(value, attribute?.dataType, units);
   };
 
-  const validate = () => item && item.name && item.type && item.start && item.period;
+  const validate = () => {
+    if (!item || !item.name || !item.type || !item.start) {
+      return false;
+    }
+    if (mapelli) {
+      return (!showTime || item.period > 0) && (!showDistance || distancePeriod > 0);
+    }
+    return item.period;
+  };
 
   return (
     <EditItemView
       endpoint="maintenance"
       item={item}
       setItem={setItem}
+      defaultItem={defaultItem}
       validate={validate}
       menu={<SettingsMenu />}
       breadcrumbs={['settingsTitle', 'sharedMaintenance']}
@@ -95,45 +157,100 @@ const MaintenancePage = () => {
                 onChange={(e) => setItem({ ...item, name: e.target.value })}
                 label={t('sharedName')}
               />
-              <FormControl>
-                <InputLabel>{t('sharedType')}</InputLabel>
-                <Select
-                  label={t('sharedType')}
-                  value={item.type || ''}
-                  onChange={(e) => setItem({ ...item, type: e.target.value, start: 0, period: 0 })}
-                >
-                  {convertToList(positionAttributes).map(({ key, name }) => (
-                    <MenuItem key={key} value={key}>
-                      {name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <TextField
-                type={item.type?.endsWith('Time') ? 'date' : 'number'}
-                value={rawToValue(true, item.start) || ''}
-                onChange={(e) => setItem({ ...item, start: valueToRaw(true, e.target.value) })}
-                label={
-                  labels.start
-                    ? `${t('maintenanceStart')} (${labels.start})`
-                    : t('maintenanceStart')
-                }
-              />
-              <TextField
-                type="number"
-                value={rawToValue(false, item.period) || ''}
-                onChange={(e) => setItem({ ...item, period: valueToRaw(false, e.target.value) })}
-                label={
-                  labels.period
-                    ? `${t('maintenancePeriod')} (${labels.period})`
-                    : t('maintenancePeriod')
-                }
-              />
+              {mapelli ? (
+                <>
+                  <FormControl>
+                    <InputLabel>{t('sharedType')}</InputLabel>
+                    <Select
+                      label={t('sharedType')}
+                      value={currentMode}
+                      onChange={(e) => handleModeChange(e.target.value)}
+                    >
+                      <MenuItem value="time">{t('maintenanceByTime')}</MenuItem>
+                      <MenuItem value="distance">{t('maintenanceByDistance')}</MenuItem>
+                      <MenuItem value="both">{t('maintenanceByBoth')}</MenuItem>
+                    </Select>
+                  </FormControl>
+                  <TextField
+                    type="date"
+                    value={dayjs(item.start).locale('en').format('YYYY-MM-DD')}
+                    onChange={(e) => handleStartChange(e.target.value)}
+                    label={t('maintenanceCountFrom')}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                  {showDistance && (
+                    <TextField
+                      type="number"
+                      value={attributeFromRaw(distancePeriod, 'distance', units) || ''}
+                      onChange={(e) =>
+                        setDistancePeriod(attributeToRaw(Number(e.target.value), 'distance', units))
+                      }
+                      label={`${t('maintenanceEvery')} (${attributeUnitString('distance', units, t)})`}
+                    />
+                  )}
+                  {showTime && (
+                    <TextField
+                      type="number"
+                      value={item.period ? item.period / DAY : ''}
+                      onChange={(e) => setItem({ ...item, period: Number(e.target.value) * DAY })}
+                      label={`${t('maintenanceEvery')} (${t('sharedDays')})`}
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  <FormControl>
+                    <InputLabel>{t('sharedType')}</InputLabel>
+                    <Select
+                      label={t('sharedType')}
+                      value={item.type || ''}
+                      onChange={(e) =>
+                        setItem({ ...item, type: e.target.value, start: 0, period: 0 })
+                      }
+                    >
+                      {convertToList(positionAttributes).map(({ key, name }) => (
+                        <MenuItem key={key} value={key}>
+                          {name}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <TextField
+                    type={item.type?.endsWith('Time') ? 'date' : 'number'}
+                    value={rawToValue(true, item.start) || ''}
+                    onChange={(e) => setItem({ ...item, start: valueToRaw(true, e.target.value) })}
+                    label={
+                      labels.start
+                        ? `${t('maintenanceStart')} (${labels.start})`
+                        : t('maintenanceStart')
+                    }
+                  />
+                  <TextField
+                    type="number"
+                    value={rawToValue(false, item.period) || ''}
+                    onChange={(e) =>
+                      setItem({ ...item, period: valueToRaw(false, e.target.value) })
+                    }
+                    label={
+                      labels.period
+                        ? `${t('maintenancePeriod')} (${labels.period})`
+                        : t('maintenancePeriod')
+                    }
+                  />
+                </>
+              )}
             </AccordionDetails>
           </Accordion>
           <EditAttributesAccordion
-            attributes={item.attributes}
-            setAttributes={(attributes) => setItem({ ...item, attributes })}
+            attributes={mapelli ? otherAttributes : item.attributes}
+            setAttributes={(attributes) =>
+              setItem({
+                ...item,
+                attributes: mapelli
+                  ? { ...attributes, [MAPELLI_DISTANCE_KEY]: distancePeriod }
+                  : attributes,
+              })
+            }
             definitions={{}}
           />
         </>

@@ -683,5 +683,10 @@
     "categoryVan": "Van",
     "categoryScooter": "Patinete",
     "maintenanceStart": "Início",
-    "maintenancePeriod": "Período"
+    "maintenancePeriod": "Período",
+    "maintenanceByTime": "Por tempo",
+    "maintenanceByDistance": "Por km",
+    "maintenanceByBoth": "Por tempo e km (o que vencer primeiro)",
+    "maintenanceCountFrom": "Contar a partir de",
+    "maintenanceEvery": "A cada"
 }
