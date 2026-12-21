@@ -5,6 +5,9 @@
 <body>
 Dispositivo: $esc.html($device.name)<br>
 Manutenção requerida: $esc.html($maintenance.name)<br>
+#if($event.attributes.mapelliReason == "distance")Motivo: quilometragem atingida<br>
+#elseif($event.attributes.mapelliReason == "time")Motivo: prazo atingido<br>
+#end
 Hora: $dateTool.format('yyyy-MM-dd HH:mm:ss', $event.eventTime, $locale, $timezone)<br>
 Local: <a href="$webUrl/event/$event.id">#{if}($position.address)$esc.html($position.address)#{else}$position.latitude&deg;, $position.longitude&deg;#{end}</a><br>
 <br>
