@@ -112,8 +112,46 @@ public class MapelliMaintenanceResource extends BaseResource {
         return ids.toList();
     }
 
+    public static final String KEY_HIDE_ON_CARD = "mapelliHideOnCard";
+
+    private Map<String, Object> getProgress(Maintenance maintenance, Position position) {
+        MapelliMaintenanceTracker.Baseline baseline = tracker.getBaseline(maintenance, position, null);
+        if (baseline == null) {
+            return null;
+        }
+
+        long timePeriod = (long) maintenance.getPeriod();
+        double distancePeriod = maintenance.getDouble(MaintenanceEventHandler.KEY_DISTANCE_PERIOD);
+        long time = Math.max(System.currentTimeMillis(), position.getDeviceTime().getTime());
+        long timeDone = Math.max(0, time - baseline.time());
+        double distanceDone = Math.max(0, position.getDouble(Position.KEY_TOTAL_DISTANCE) - baseline.distance());
+
+        double progress = 0;
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", maintenance.getId());
+        item.put("name", maintenance.getName());
+        item.put("deviceId", position.getDeviceId());
+        if (timePeriod > 0) {
+            item.put("timePeriod", timePeriod);
+            item.put("timeRemaining", Math.max(0, timePeriod - timeDone));
+            progress = Math.max(progress, (double) timeDone / timePeriod);
+        }
+        if (distancePeriod > 0) {
+            item.put("distancePeriod", distancePeriod);
+            item.put("distanceRemaining", Math.max(0, distancePeriod - distanceDone));
+            progress = Math.max(progress, distanceDone / distancePeriod);
+        }
+        item.put("progress", Math.min(1, progress));
+        return item;
+    }
+
+    /**
+     * Progress of the maintenances of one device (vehicle card). Maintenances marked to be hidden
+     * on the card are skipped unless {@code all} is set.
+     */
     @GET
-    public List<Map<String, Object>> get(@QueryParam("deviceId") long deviceId) throws StorageException {
+    public List<Map<String, Object>> get(
+            @QueryParam("deviceId") long deviceId, @QueryParam("all") boolean all) throws StorageException {
         permissionsService.checkPermission(Device.class, getUserId(), deviceId);
 
         List<Map<String, Object>> result = new ArrayList<>();
@@ -125,36 +163,38 @@ public class MapelliMaintenanceResource extends BaseResource {
         var maintenances = storage.getObjects(Maintenance.class, new Request(
                 new Columns.All(), new Condition.Permission(Device.class, deviceId, Maintenance.class)));
         for (Maintenance maintenance : maintenances) {
-            if (!MaintenanceEventHandler.TYPE_MAPELLI.equals(maintenance.getType())) {
-                continue;
+            if (MaintenanceEventHandler.TYPE_MAPELLI.equals(maintenance.getType())
+                    && (all || !maintenance.getBoolean(KEY_HIDE_ON_CARD))) {
+                var item = getProgress(maintenance, position);
+                if (item != null) {
+                    result.add(item);
+                }
             }
-            MapelliMaintenanceTracker.Baseline baseline = tracker.getBaseline(maintenance, position, null);
-            if (baseline == null) {
-                continue;
-            }
+        }
+        return result;
+    }
 
-            long timePeriod = (long) maintenance.getPeriod();
-            double distancePeriod = maintenance.getDouble(MaintenanceEventHandler.KEY_DISTANCE_PERIOD);
-            long time = Math.max(System.currentTimeMillis(), position.getDeviceTime().getTime());
-            long timeDone = Math.max(0, time - baseline.time());
-            double distanceDone = Math.max(0, position.getDouble(Position.KEY_TOTAL_DISTANCE) - baseline.distance());
-
-            double progress = 0;
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("id", maintenance.getId());
-            item.put("name", maintenance.getName());
-            if (timePeriod > 0) {
-                item.put("timePeriod", timePeriod);
-                item.put("timeRemaining", Math.max(0, timePeriod - timeDone));
-                progress = Math.max(progress, (double) timeDone / timePeriod);
+    /**
+     * Progress of one maintenance for each linked device (maintenance list).
+     */
+    @Path("progress")
+    @GET
+    public List<Map<String, Object>> getByMaintenance(
+            @QueryParam("maintenanceId") long maintenanceId) throws StorageException {
+        List<Map<String, Object>> result = new ArrayList<>();
+        Maintenance maintenance = storage.getObject(Maintenance.class, new Request(
+                new Columns.All(), new Condition.Equals("id", maintenanceId)));
+        if (maintenance == null || !MaintenanceEventHandler.TYPE_MAPELLI.equals(maintenance.getType())) {
+            return result;
+        }
+        for (long deviceId : getDevices(maintenanceId)) {
+            Position position = getLatestPosition(deviceId);
+            if (position != null) {
+                var item = getProgress(maintenance, position);
+                if (item != null) {
+                    result.add(item);
+                }
             }
-            if (distancePeriod > 0) {
-                item.put("distancePeriod", distancePeriod);
-                item.put("distanceRemaining", Math.max(0, distancePeriod - distanceDone));
-                progress = Math.max(progress, distanceDone / distancePeriod);
-            }
-            item.put("progress", Math.min(1, progress));
-            result.add(item);
         }
         return result;
     }
