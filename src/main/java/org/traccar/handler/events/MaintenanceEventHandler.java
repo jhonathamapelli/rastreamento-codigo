@@ -35,6 +35,8 @@ public class MaintenanceEventHandler extends BasePositionEventHandler {
     public static final String TYPE_MAPELLI = "mapelliInterval";
     public static final String KEY_DISTANCE_PERIOD = "mapelliDistancePeriod";
     public static final String KEY_REASON = "mapelliReason";
+    /** Consumable (tyre etc.): only records time and distance in use, never alerts. */
+    public static final String KEY_CONSUMABLE = "mapelliConsumable";
 
     private final MapelliMaintenanceTracker tracker;
 
@@ -82,6 +84,9 @@ public class MaintenanceEventHandler extends BasePositionEventHandler {
     private void checkMapelliMaintenance(
             Maintenance maintenance, Position position, Position lastPosition, Callback callback) {
 
+        if (maintenance.getBoolean(KEY_CONSUMABLE)) {
+            return;
+        }
         long timePeriod = (long) maintenance.getPeriod();
         double distancePeriod = maintenance.getDouble(KEY_DISTANCE_PERIOD);
         if (timePeriod <= 0 && distancePeriod <= 0) {

@@ -16,6 +16,7 @@ import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
+import org.traccar.storage.query.Order;
 import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
@@ -59,6 +60,42 @@ public class MapelliMaintenanceResource extends BaseResource {
     }
 
     public static final String EVENT_RESET = "mapelliMaintenanceReset";
+    public static final String KEY_USED_SINCE = "mapelliUsedSince";
+    public static final String KEY_USED_TIME = "mapelliUsedTime";
+    public static final String KEY_USED_DISTANCE = "mapelliUsedDistance";
+
+    /**
+     * History of a maintenance / consumable on one device: every "done" / "replaced" with how long
+     * the previous one lasted.
+     */
+    @Path("history")
+    @GET
+    public List<Map<String, Object>> getHistory(
+            @QueryParam("deviceId") long deviceId,
+            @QueryParam("maintenanceId") long maintenanceId) throws StorageException {
+        permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+        permissionsService.checkPermission(Maintenance.class, getUserId(), maintenanceId);
+        var events = storage.getObjects(Event.class, new Request(
+                new Columns.All(),
+                new Condition.And(
+                        new Condition.Equals("deviceId", deviceId),
+                        new Condition.And(
+                                new Condition.Equals("maintenanceId", maintenanceId),
+                                new Condition.Equals("type", EVENT_RESET))),
+                new Order("eventTime", true, 50)));
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Event event : events) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("time", event.getEventTime());
+            if (event.hasAttribute(KEY_USED_TIME)) {
+                item.put("since", event.getLong(KEY_USED_SINCE));
+                item.put("timeUsed", event.getLong(KEY_USED_TIME));
+                item.put("distanceUsed", event.getDouble(KEY_USED_DISTANCE));
+            }
+            result.add(item);
+        }
+        return result;
+    }
 
     /**
      * Maintenance done: restarts the counter of one device. Saved as an event so it is kept in the
@@ -82,6 +119,7 @@ public class MapelliMaintenanceResource extends BaseResource {
 
         long time = System.currentTimeMillis();
         double distance = position.getDouble(Position.KEY_TOTAL_DISTANCE);
+        MapelliMaintenanceTracker.Baseline baseline = tracker.getBaseline(maintenance, position, null);
 
         Event event = new Event(EVENT_RESET, deviceId);
         event.setEventTime(new Date(time));
@@ -89,6 +127,11 @@ public class MapelliMaintenanceResource extends BaseResource {
         event.setMaintenanceId(maintenanceId);
         event.set(Position.KEY_TOTAL_DISTANCE, distance);
         event.set("userId", getUserId());
+        if (baseline != null) {
+            event.set(KEY_USED_SINCE, baseline.time());
+            event.set(KEY_USED_TIME, Math.max(0, time - baseline.time()));
+            event.set(KEY_USED_DISTANCE, Math.max(0, distance - baseline.distance()));
+        }
         event.setId(storage.addObject(event, new Request(new Columns.Exclude("id"))));
 
         tracker.reset(maintenance, deviceId, time, distance);
@@ -131,6 +174,10 @@ public class MapelliMaintenanceResource extends BaseResource {
         item.put("id", maintenance.getId());
         item.put("name", maintenance.getName());
         item.put("deviceId", position.getDeviceId());
+        item.put("consumable", maintenance.getBoolean(MaintenanceEventHandler.KEY_CONSUMABLE));
+        item.put("since", baseline.time());
+        item.put("timeUsed", timeDone);
+        item.put("distanceUsed", distanceDone);
         if (timePeriod > 0) {
             item.put("timePeriod", timePeriod);
             item.put("timeRemaining", Math.max(0, timePeriod - timeDone));
@@ -141,7 +188,9 @@ public class MapelliMaintenanceResource extends BaseResource {
             item.put("distanceRemaining", Math.max(0, distancePeriod - distanceDone));
             progress = Math.max(progress, distanceDone / distancePeriod);
         }
-        item.put("progress", Math.min(1, progress));
+        if (timePeriod > 0 || distancePeriod > 0) {
+            item.put("progress", Math.min(1, progress));
+        }
         return item;
     }
 

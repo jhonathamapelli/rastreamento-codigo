@@ -158,4 +158,17 @@ public class MaintenanceEventHandlerTest extends BaseTest {
         assertTrue(events.isEmpty());
     }
 
+    @Test
+    public void testMapelliConsumableNeverAlerts() throws Exception {
+        long start = 100 * DAY;
+        Position[] last = {position(start, 0)};
+        Maintenance maintenance = mapelliMaintenance(start, DAY, 1000);
+        maintenance.set(MaintenanceEventHandler.KEY_CONSUMABLE, true);
+        var handler = mapelliHandler(maintenance, last, position(start, 0));
+
+        List<Event> events = new ArrayList<>();
+        handler.analyzePosition(position(start + 10 * DAY, 50000), events::add);
+        assertTrue(events.isEmpty());
+    }
+
 }
