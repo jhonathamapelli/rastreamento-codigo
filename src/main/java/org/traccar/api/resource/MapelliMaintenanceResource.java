@@ -7,9 +7,11 @@ import org.traccar.api.BaseResource;
 import org.traccar.handler.events.MaintenanceEventHandler;
 import org.traccar.handler.events.MapelliMaintenanceTracker;
 import org.traccar.model.Device;
+import org.traccar.model.Event;
 import org.traccar.model.Maintenance;
 import org.traccar.model.Position;
 import org.traccar.model.User;
+import org.traccar.model.UserRestrictions;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -19,11 +21,14 @@ import org.traccar.storage.query.Request;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +56,43 @@ public class MapelliMaintenanceResource extends BaseResource {
             }
         }
         return position;
+    }
+
+    public static final String EVENT_RESET = "mapelliMaintenanceReset";
+
+    /**
+     * Maintenance done: restarts the counter of one device. Saved as an event so it is kept in the
+     * history and survives a server restart.
+     */
+    @Path("reset")
+    @POST
+    public Response reset(
+            @QueryParam("deviceId") long deviceId,
+            @QueryParam("maintenanceId") long maintenanceId) throws StorageException {
+        permissionsService.checkRestriction(getUserId(), UserRestrictions::getReadonly);
+        permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+        permissionsService.checkPermission(Maintenance.class, getUserId(), maintenanceId);
+
+        Maintenance maintenance = storage.getObject(Maintenance.class, new Request(
+                new Columns.All(), new Condition.Equals("id", maintenanceId)));
+        Position position = getLatestPosition(deviceId);
+        if (maintenance == null || position == null) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        long time = System.currentTimeMillis();
+        double distance = position.getDouble(Position.KEY_TOTAL_DISTANCE);
+
+        Event event = new Event(EVENT_RESET, deviceId);
+        event.setEventTime(new Date(time));
+        event.setPositionId(position.getId());
+        event.setMaintenanceId(maintenanceId);
+        event.set(Position.KEY_TOTAL_DISTANCE, distance);
+        event.set("userId", getUserId());
+        event.setId(storage.addObject(event, new Request(new Columns.Exclude("id"))));
+
+        tracker.reset(maintenance, deviceId, time, distance);
+        return Response.noContent().build();
     }
 
     @Path("devices")
