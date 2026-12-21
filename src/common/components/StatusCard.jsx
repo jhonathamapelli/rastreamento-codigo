@@ -40,6 +40,7 @@ import AnchorIcon from '@mui/icons-material/Anchor';
 
 import { useTranslation } from './LocalizationProvider';
 import PositionValue from './PositionValue';
+import MaintenanceProgress from './MaintenanceProgress';
 import { useRestriction } from '../util/permissions';
 import usePositionAttributes from '../attributes/usePositionAttributes';
 import { useCatch, useCatchCallback } from '../../reactHelper';
@@ -360,6 +361,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                       </TableRow>
                     </TableFooter>
                   </Table>
+                  <MaintenanceProgress deviceId={deviceId} />
                 </CardContent>
               )}
 
