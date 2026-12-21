@@ -36,6 +36,7 @@ import fetchOrThrow from '../common/util/fetchOrThrow';
 export const MAPELLI_TYPE = 'mapelliInterval';
 export const MAPELLI_DISTANCE_KEY = 'mapelliDistancePeriod';
 export const MAPELLI_HIDE_ON_CARD_KEY = 'mapelliHideOnCard';
+export const MAPELLI_CONSUMABLE_KEY = 'mapelliConsumable';
 const DAY = 86400000;
 
 const MaintenancePage = () => {
@@ -91,14 +92,17 @@ const MaintenancePage = () => {
   const mapelli = item?.type === MAPELLI_TYPE;
   const distancePeriod = item?.attributes?.[MAPELLI_DISTANCE_KEY] || 0;
   const [mode, setMode] = useState();
+  const consumable = !!item?.attributes?.[MAPELLI_CONSUMABLE_KEY];
   const currentMode =
     mode ||
+    (consumable && 'consumable') ||
     (item?.period > 0 && distancePeriod > 0 && 'both') ||
     (distancePeriod > 0 && 'distance') ||
     (item?.period > 0 && 'time') ||
     'distance';
-  const showTime = currentMode === 'time' || currentMode === 'both';
-  const showDistance = currentMode === 'distance' || currentMode === 'both';
+  const isConsumable = currentMode === 'consumable';
+  const showTime = isConsumable || currentMode === 'time' || currentMode === 'both';
+  const showDistance = isConsumable || currentMode === 'distance' || currentMode === 'both';
 
   const setDistancePeriod = (value) =>
     setItem({
@@ -114,6 +118,7 @@ const MaintenancePage = () => {
       attributes: {
         ...item.attributes,
         [MAPELLI_DISTANCE_KEY]: value === 'time' ? 0 : distancePeriod,
+        [MAPELLI_CONSUMABLE_KEY]: value === 'consumable',
       },
     });
   };
@@ -130,6 +135,7 @@ const MaintenancePage = () => {
   const otherAttributes = { ...item?.attributes };
   delete otherAttributes[MAPELLI_DISTANCE_KEY];
   delete otherAttributes[MAPELLI_HIDE_ON_CARD_KEY];
+  delete otherAttributes[MAPELLI_CONSUMABLE_KEY];
   const hideOnCard = !!item?.attributes?.[MAPELLI_HIDE_ON_CARD_KEY];
 
   const convertToList = (attributes) => {
@@ -175,6 +181,9 @@ const MaintenancePage = () => {
       return false;
     }
     if (mapelli) {
+      if (isConsumable) {
+        return true;
+      }
       return (!showTime || item.period > 0) && (!showDistance || distancePeriod > 0);
     }
     return item.period;
@@ -215,13 +224,14 @@ const MaintenancePage = () => {
                       <MenuItem value="time">{t('maintenanceByTime')}</MenuItem>
                       <MenuItem value="distance">{t('maintenanceByDistance')}</MenuItem>
                       <MenuItem value="both">{t('maintenanceByBoth')}</MenuItem>
+                      <MenuItem value="consumable">{t('maintenanceConsumable')}</MenuItem>
                     </Select>
                   </FormControl>
                   <TextField
                     type="date"
                     value={dayjs(item.start).locale('en').format('YYYY-MM-DD')}
                     onChange={(e) => handleStartChange(e.target.value)}
-                    label={t('maintenanceCountFrom')}
+                    label={t(isConsumable ? 'maintenanceInstalledOn' : 'maintenanceCountFrom')}
                     InputLabelProps={{ shrink: true }}
                   />
                   {showDistance && (
@@ -231,7 +241,7 @@ const MaintenancePage = () => {
                       onChange={(e) =>
                         setDistancePeriod(attributeToRaw(Number(e.target.value), 'distance', units))
                       }
-                      label={`${t('maintenanceEvery')} (${attributeUnitString('distance', units, t)})`}
+                      label={`${t(isConsumable ? 'maintenanceLifetime' : 'maintenanceEvery')} (${attributeUnitString('distance', units, t)}${isConsumable ? `, ${t('maintenanceOptional')}` : ''})`}
                     />
                   )}
                   {showTime && (
@@ -239,7 +249,7 @@ const MaintenancePage = () => {
                       type="number"
                       value={item.period ? item.period / DAY : ''}
                       onChange={(e) => setItem({ ...item, period: Number(e.target.value) * DAY })}
-                      label={`${t('maintenanceEvery')} (${t('sharedDays')})`}
+                      label={`${t(isConsumable ? 'maintenanceLifetime' : 'maintenanceEvery')} (${t('sharedDays')}${isConsumable ? `, ${t('maintenanceOptional')}` : ''})`}
                     />
                   )}
                 </>
@@ -326,6 +336,7 @@ const MaintenancePage = () => {
                       ...attributes,
                       [MAPELLI_DISTANCE_KEY]: distancePeriod,
                       [MAPELLI_HIDE_ON_CARD_KEY]: hideOnCard,
+                      [MAPELLI_CONSUMABLE_KEY]: consumable,
                     }
                   : attributes,
               })

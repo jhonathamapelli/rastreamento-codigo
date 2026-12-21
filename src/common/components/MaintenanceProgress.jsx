@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
+import dayjs from 'dayjs';
 import {
   Box,
   Button,
@@ -7,6 +8,7 @@ import {
   DialogActions,
   DialogContent,
   DialogContentText,
+  DialogTitle,
   LinearProgress,
   Typography,
 } from '@mui/material';
@@ -27,6 +29,20 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
   const [items, setItems] = useState([]);
   const [resetItem, setResetItem] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [historyItem, setHistoryItem] = useState(null);
+  const [history, setHistory] = useState(null);
+
+  useEffect(() => {
+    setHistory(null);
+    if (historyItem) {
+      fetchOrThrow(
+        `api/mapelli-maintenance/history?deviceId=${historyItem.deviceId}&maintenanceId=${historyItem.id}`,
+      )
+        .then((response) => response.json())
+        .then(setHistory)
+        .catch(() => setHistory([]));
+    }
+  }, [historyItem]);
 
   const handleReset = useCatch(async () => {
     const { id, deviceId: itemDeviceId } = resetItem;
@@ -70,25 +86,37 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
     return null;
   }
 
+  const formatDistance = (meters) => {
+    const value = distanceFromMeters(meters, distanceUnit);
+    const formatted = value.toLocaleString(undefined, {
+      maximumFractionDigits: value < 10 ? 1 : 0,
+    });
+    return `${formatted} ${distanceUnitString(distanceUnit, t)}`;
+  };
+
+  const formatDays = (ms, round = Math.ceil) => `${round(ms / 86400000)} ${t('sharedDays')}`;
+
   const remainingText = (item) => {
     const parts = [];
     if (item.distanceRemaining != null) {
-      const value = distanceFromMeters(item.distanceRemaining, distanceUnit);
-      const formatted = value.toLocaleString(undefined, {
-        maximumFractionDigits: value < 10 ? 1 : 0,
-      });
-      parts.push(`${formatted} ${distanceUnitString(distanceUnit, t)}`);
+      parts.push(formatDistance(item.distanceRemaining));
     }
     if (item.timeRemaining != null) {
-      parts.push(`${Math.ceil(item.timeRemaining / 86400000)} ${t('sharedDays')}`);
+      parts.push(formatDays(item.timeRemaining));
     }
     return `${t('maintenanceRemaining')} ${parts.join(' · ')}`;
   };
 
+  const usedText = (value) =>
+    `${formatDays(value.timeUsed, Math.floor)} · ${formatDistance(value.distanceUsed)}`;
+
+  const doneLabel = (item) => t(item.consumable ? 'maintenanceReplaced' : 'maintenanceDone');
+
   return (
     <Box sx={{ mt: 1 }}>
       {items.map((item) => {
-        const percent = Math.round(item.progress * 100);
+        const hasProgress = item.progress != null;
+        const percent = Math.round((item.progress || 0) * 100);
         let color = 'primary';
         if (percent >= 100) {
           color = 'error';
@@ -99,25 +127,45 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
           <Box key={`${item.id}-${item.deviceId}`} sx={{ py: 0.5, minWidth: 180 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
               <Typography variant="body2">{itemTitle(item)}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {percent}%
-              </Typography>
+              {hasProgress && (
+                <Typography variant="body2" color="text.secondary">
+                  {percent}%
+                </Typography>
+              )}
             </Box>
-            <LinearProgress variant="determinate" value={Math.min(percent, 100)} color={color} />
-            <Typography variant="caption" color="text.secondary" component="div">
-              {percent >= 100 ? t('maintenanceDue') : remainingText(item)}
-            </Typography>
-            {!readonly && (
-              <Box sx={{ textAlign: 'right' }}>
+            {hasProgress && (
+              <LinearProgress variant="determinate" value={Math.min(percent, 100)} color={color} />
+            )}
+            {item.consumable && (
+              <Typography variant="caption" color="text.secondary" component="div">
+                {`${t('maintenanceInUse')} ${usedText(item)}`}
+              </Typography>
+            )}
+            {hasProgress && (
+              <Typography variant="caption" color="text.secondary" component="div">
+                {percent >= 100
+                  ? t(item.consumable ? 'maintenanceLifetimeReached' : 'maintenanceDue')
+                  : remainingText(item)}
+              </Typography>
+            )}
+            <Box sx={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+              <Button
+                size="small"
+                sx={{ py: 0, textTransform: 'none' }}
+                onClick={() => setHistoryItem(item)}
+              >
+                {t('maintenanceHistory')}
+              </Button>
+              {!readonly && (
                 <Button
                   size="small"
                   sx={{ py: 0, textTransform: 'none' }}
                   onClick={() => setResetItem(item)}
                 >
-                  {t('maintenanceDone')}
+                  {doneLabel(item)}
                 </Button>
-              </Box>
-            )}
+              )}
+            </Box>
           </Box>
         );
       })}
@@ -125,14 +173,40 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
         <DialogContent>
           <DialogContentText>
             {resetItem &&
-              `${t('maintenanceDoneConfirm')} "${resetItem.name}" (${devices[resetItem.deviceId]?.name || ''})?`}
+              `${t(resetItem.consumable ? 'maintenanceReplacedConfirm' : 'maintenanceDoneConfirm')} "${resetItem.name}" (${devices[resetItem.deviceId]?.name || ''})?`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setResetItem(null)}>{t('sharedCancel')}</Button>
           <Button onClick={handleReset} variant="contained">
-            {t('maintenanceDone')}
+            {resetItem && doneLabel(resetItem)}
           </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={!!historyItem} onClose={() => setHistoryItem(null)} fullWidth maxWidth="xs">
+        <DialogTitle>
+          {historyItem && `${historyItem.name} · ${devices[historyItem.deviceId]?.name || ''}`}
+        </DialogTitle>
+        <DialogContent>
+          {history && history.length === 0 && (
+            <DialogContentText>{t('maintenanceHistoryEmpty')}</DialogContentText>
+          )}
+          {history &&
+            history.map((entry) => (
+              <Box key={entry.time} sx={{ py: 0.5 }}>
+                <Typography variant="body2">
+                  {`${doneLabel(historyItem)}: ${dayjs(entry.time).format('L')}`}
+                </Typography>
+                {entry.timeUsed != null && (
+                  <Typography variant="caption" color="text.secondary">
+                    {`${t('maintenanceLasted')} ${usedText(entry)}`}
+                  </Typography>
+                )}
+              </Box>
+            ))}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setHistoryItem(null)}>{t('maintenanceClose')}</Button>
         </DialogActions>
       </Dialog>
     </Box>

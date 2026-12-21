@@ -14,7 +14,7 @@ import TableShimmer from '../common/components/TableShimmer';
 import SearchHeader from './components/SearchHeader';
 import useSettingsStyles from './common/useSettingsStyles';
 import fetchOrThrow from '../common/util/fetchOrThrow';
-import { MAPELLI_TYPE, MAPELLI_DISTANCE_KEY } from './MaintenancePage';
+import { MAPELLI_TYPE, MAPELLI_DISTANCE_KEY, MAPELLI_CONSUMABLE_KEY } from './MaintenancePage';
 import MaintenanceProgress from '../common/components/MaintenanceProgress';
 
 const MaintenacesPage = () => {
@@ -77,7 +77,9 @@ const MaintenacesPage = () => {
       parts.push(`${item.period / 86400000} ${t('sharedDays')}`);
     }
     let type = t('maintenanceByTime');
-    if (distance > 0 && item.period > 0) {
+    if (item.attributes?.[MAPELLI_CONSUMABLE_KEY]) {
+      type = t('maintenanceConsumable');
+    } else if (distance > 0 && item.period > 0) {
       type = t('maintenanceByBoth');
     } else if (distance > 0) {
       type = t('maintenanceByDistance');
@@ -85,7 +87,7 @@ const MaintenacesPage = () => {
     return {
       type,
       start: dayjs(item.start).locale('en').format('YYYY-MM-DD'),
-      period: parts.join(' / '),
+      period: parts.join(' / ') || '-',
     };
   };
 
