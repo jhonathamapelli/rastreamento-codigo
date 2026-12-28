@@ -24,7 +24,8 @@ export const greeting = (text, hour = new Date().getHours()) => {
   return hour >= 12 && hour < 18 ? text.afternoon : text.evening;
 };
 
-const isCpfLike = (value) => /^[\d.-]*$/.test(value) && value.replace(/\D/g, '').length <= 11;
+// Pontuação no fim é mantida para não atrapalhar e-mails como 12.joao@exemplo.com.
+const isCpfLike = (value) => /^([\d.-]*\d)?$/.test(value) && value.replace(/\D/g, '').length <= 11;
 
 // O login guardado e enviado ao servidor continua só com números; a pontuação é apenas visual.
 export const parseLogin = (value) => (isCpfLike(value) ? value.replace(/\D/g, '') : value);
