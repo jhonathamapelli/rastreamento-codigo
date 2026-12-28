@@ -1,60 +1,85 @@
-import { useMediaQuery, Paper } from '@mui/material';
+import { useMemo } from 'react';
 import { makeStyles } from 'tss-react/mui';
-import { useTheme } from '@mui/material/styles';
+import { ThemeProvider, useTheme } from '@mui/material/styles';
 import LogoImage from './LogoImage';
+import loginTheme from './loginTheme';
+import desktopBackground from '../resources/images/login-desktop.webp';
+import mobileBackground from '../resources/images/login-mobile.webp';
 
 const useStyles = makeStyles()((theme) => ({
   root: {
-    display: 'flex',
+    position: 'relative',
+    zIndex: 0,
     height: '100%',
-  },
-  sidebar: {
+    overflow: 'auto',
     display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center',
-    background: theme.palette.primary.main,
-    paddingBottom: theme.spacing(5),
-    width: theme.dimensions.sidebarWidth,
-    [theme.breakpoints.down('lg')]: {
-      width: theme.dimensions.sidebarWidthTablet,
-    },
-    [theme.breakpoints.down('sm')]: {
-      width: '0px',
+    padding: theme.spacing(10, 2, 3),
+    boxSizing: 'border-box',
+    colorScheme: 'dark',
+    color: theme.palette.text.primary,
+    [theme.breakpoints.up('sm')]: {
+      padding: theme.spacing(3),
     },
   },
-  paper: {
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'center',
-    flex: 1,
-    boxShadow: '-2px 0px 16px rgba(0, 0, 0, 0.25)',
-    [theme.breakpoints.up('lg')]: {
-      padding: theme.spacing(0, 25, 0, 0),
+  background: {
+    position: 'fixed',
+    zIndex: -1,
+    inset: 0,
+    background: `${theme.palette.background.default} url(${desktopBackground}) center / cover`,
+    '@media (orientation: portrait)': {
+      backgroundImage: `url(${mobileBackground})`,
     },
   },
   form: {
-    maxWidth: theme.spacing(52),
-    padding: theme.spacing(5),
+    position: 'relative',
+    margin: 'auto',
+    boxSizing: 'border-box',
     width: '100%',
+    maxWidth: '430px',
+    display: 'flex',
+    flexDirection: 'column',
+    padding: theme.spacing(3.5, 3, 3),
+    borderRadius: '24px',
+    // The blur sits on a pseudo-element: on the form itself it would trap fixed-position children
+    '&::before': {
+      content: '""',
+      position: 'absolute',
+      inset: 0,
+      zIndex: -1,
+      borderRadius: 'inherit',
+      background: 'rgba(7, 22, 48, 0.8)',
+      border: '1px solid rgba(127, 196, 255, 0.2)',
+      backdropFilter: 'blur(14px)',
+      boxShadow: '0 30px 80px rgba(1, 6, 15, 0.69)',
+    },
+    [theme.breakpoints.up('sm')]: {
+      padding: theme.spacing(4.5, 4.75, 4),
+    },
   },
 }));
 
-const LoginLayout = ({ children }) => {
+const LoginContent = ({ children }) => {
   const { classes } = useStyles();
-  const theme = useTheme();
 
   return (
     <main className={classes.root}>
-      <div className={classes.sidebar}>
-        {!useMediaQuery(theme.breakpoints.down('lg')) && (
-          <LogoImage color={theme.palette.secondary.contrastText} />
-        )}
-      </div>
-      <Paper className={classes.paper}>
-        <form className={classes.form}>{children}</form>
-      </Paper>
+      <div className={classes.background} />
+      <form className={classes.form}>
+        <LogoImage />
+        {children}
+      </form>
     </main>
+  );
+};
+
+const LoginLayout = ({ children }) => {
+  const theme = useTheme();
+  const nestedTheme = useMemo(() => loginTheme(theme), [theme]);
+
+  return (
+    <ThemeProvider theme={nestedTheme}>
+      <LoginContent>{children}</LoginContent>
+    </ThemeProvider>
   );
 };
 

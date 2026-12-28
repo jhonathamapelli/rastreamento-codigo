@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  useMediaQuery,
   Select,
   MenuItem,
   FormControl,
@@ -10,12 +9,12 @@ import {
   Alert,
   IconButton,
   Tooltip,
+  Typography,
 } from '@mui/material';
 import CountryFlag from 'react-country-flag';
 import { makeStyles } from 'tss-react/mui';
 import VpnLockIcon from '@mui/icons-material/VpnLock';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
-import { useTheme } from '@mui/material/styles';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { sessionActions } from '../store';
@@ -28,7 +27,7 @@ import {
   nativeEnvironment,
   nativePostMessage,
 } from '../common/components/NativeInterface';
-import LogoImage from './LogoImage';
+import { formatLogin, greeting, loginTexts, parseLogin } from './loginText';
 import { useCatch } from '../reactHelper';
 import ServerQrCodeDialog from '../common/components/ServerQrCodeDialog';
 import PasswordField from '../common/components/PasswordField';
@@ -36,6 +35,7 @@ import PasswordField from '../common/components/PasswordField';
 const useStyles = makeStyles()((theme) => ({
   options: {
     position: 'fixed',
+    zIndex: 1,
     top: theme.spacing(2),
     right: theme.spacing(2),
     display: 'flex',
@@ -54,8 +54,14 @@ const useStyles = makeStyles()((theme) => ({
     gap: theme.spacing(4),
     marginTop: theme.spacing(2),
   },
-  registerButton: {
-    minWidth: 'unset',
+  header: {
+    textAlign: 'center',
+    marginBottom: theme.spacing(1),
+  },
+  greeting: {
+    fontSize: 25,
+    fontWeight: 700,
+    lineHeight: 1.2,
   },
   link: {
     cursor: 'pointer',
@@ -69,7 +75,6 @@ const LoginPage = () => {
   const { classes } = useStyles();
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const theme = useTheme();
   const t = useTranslation();
 
   const { languages, language, setLocalLanguage } = useLocalization();
@@ -78,6 +83,8 @@ const LoginPage = () => {
     country: values[1].country,
     name: values[1].name,
   }));
+
+  const text = loginTexts(language);
 
   const [failed, setFailed] = useState(false);
 
@@ -94,7 +101,6 @@ const LoginPage = () => {
     return !attributes.language && !attributes['ui.disableLoginLanguage'];
   });
   const changeEnabled = useSelector((state) => !state.session.server.attributes.disableChange);
-  const emailEnabled = useSelector((state) => state.session.server.emailEnabled);
   const openIdEnabled = useSelector((state) => state.session.server.openIdEnabled);
   const openIdForced = useSelector(
     (state) => state.session.server.openIdEnabled && state.session.server.openIdForce,
@@ -146,6 +152,34 @@ const LoginPage = () => {
 
   const handleTokenLoginRef = useRef(handleTokenLogin);
   handleTokenLoginRef.current = handleTokenLogin;
+
+  const caretRef = useRef(null);
+  useLayoutEffect(() => {
+    if (caretRef.current) {
+      const { input, caret } = caretRef.current;
+      caretRef.current = null;
+      input.setSelectionRange(caret, caret);
+    }
+  });
+
+  const handleLoginChange = (event) => {
+    const input = event.target;
+    const { value, selectionStart } = input;
+    const next = parseLogin(value);
+    setEmail(next);
+    const formatted = formatLogin(next);
+    if (formatted !== value && selectionStart !== null) {
+      // mantém o cursor no lugar quando a pontuação do CPF muda
+      const digits = value.slice(0, selectionStart).replace(/\D/g, '').length;
+      let caret = 0;
+      for (let seen = 0; caret < formatted.length && seen < digits; caret += 1) {
+        if (/\d/.test(formatted[caret])) {
+          seen += 1;
+        }
+      }
+      caretRef.current = { input, caret };
+    }
+  };
 
   const handleOpenIdLogin = () => {
     document.location = 'api/session/openid/auth';
@@ -201,14 +235,18 @@ const LoginPage = () => {
         )}
       </div>
       <div className={classes.container}>
-        {useMediaQuery(theme.breakpoints.down('lg')) && (
-          <LogoImage color={theme.palette.primary.main} />
-        )}
+        <div className={classes.header}>
+          <Typography component="h1" className={classes.greeting}>
+            {greeting(text)}
+          </Typography>
+          <Typography color="textSecondary">{text.subtitle}</Typography>
+        </div>
         {!!announcement && !announcementShown && (
           <Alert severity="info" onClose={() => setAnnouncementShown(true)}>
             {announcement}
           </Alert>
         )}
+        {failed && <Alert severity="error">{text.failed}</Alert>}
         {!openIdForced && (
           <>
             <TextField
@@ -216,11 +254,10 @@ const LoginPage = () => {
               error={failed}
               label="CPF"
               name="email"
-              value={email}
-              autoComplete="email"
+              value={formatLogin(email)}
+              autoComplete="username"
               autoFocus={!email}
-              onChange={(e) => setEmail(e.target.value)}
-              helperText={failed && 'Invalid username or password'}
+              onChange={handleLoginChange}
             />
             <PasswordField
               required
@@ -264,28 +301,16 @@ const LoginPage = () => {
             {t('loginOpenId')}
           </Button>
         )}
-        {!openIdForced && (
+        {!openIdForced && registrationEnabled && (
           <div className={classes.extraContainer}>
-            {registrationEnabled && (
-              <Link
-                onClick={() => navigate('/register')}
-                className={classes.link}
-                underline="none"
-                variant="caption"
-              >
-                {t('loginRegister')}
-              </Link>
-            )}
-            {emailEnabled && (
-              <Link
-                onClick={() => navigate('/reset-password')}
-                className={classes.link}
-                underline="none"
-                variant="caption"
-              >
-                {t('loginReset')}
-              </Link>
-            )}
+            <Link
+              onClick={() => navigate('/register')}
+              className={classes.link}
+              underline="none"
+              variant="caption"
+            >
+              {t('loginRegister')}
+            </Link>
           </div>
         )}
       </div>
