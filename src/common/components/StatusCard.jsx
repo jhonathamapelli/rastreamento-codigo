@@ -27,8 +27,9 @@ import {
   DialogActions,
   Snackbar,
   Alert,
+  useMediaQuery,
 } from '@mui/material';
-import { emphasize } from '@mui/material/styles';
+import { emphasize, useTheme } from '@mui/material/styles';
 import { makeStyles } from 'tss-react/mui';
 import CloseIcon from '@mui/icons-material/Close';
 import RouteIcon from '@mui/icons-material/Route';
@@ -37,10 +38,12 @@ import PendingIcon from '@mui/icons-material/Pending';
 import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
 import AnchorIcon from '@mui/icons-material/Anchor';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 
 import { useTranslation } from './LocalizationProvider';
 import PositionValue from './PositionValue';
 import MaintenanceProgress from './MaintenanceProgress';
+import StatusSheet from './StatusSheet';
 import { useRestriction } from '../util/permissions';
 import usePositionAttributes from '../attributes/usePositionAttributes';
 import { useCatch, useCatchCallback } from '../../reactHelper';
@@ -107,15 +110,8 @@ const useStyles = makeStyles()((theme, { desktopPadding }) => ({
     pointerEvents: 'none',
     position: 'fixed',
     zIndex: 5,
-    left: '50%',
-    [theme.breakpoints.up('md')]: {
-      left: `calc(50% + ${desktopPadding} / 2)`,
-      bottom: theme.spacing(3),
-    },
-    [theme.breakpoints.down('md')]: {
-      left: '50%',
-      bottom: `calc(${theme.spacing(3)} + ${theme.dimensions.bottomBarHeight}px)`,
-    },
+    left: `calc(50% + ${desktopPadding} / 2)`,
+    bottom: theme.spacing(3),
     transform: 'translateX(-50%)',
   },
 }));
@@ -137,11 +133,20 @@ const StatusRow = ({ name, content }) => {
   );
 };
 
-const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPadding = 0 }) => {
+const StatusCard = ({
+  deviceId,
+  position,
+  onClose,
+  disableActions,
+  desktopPadding = 0,
+  onExpand,
+}) => {
   const { classes, cx } = useStyles({ desktopPadding });
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const t = useTranslation();
+  const theme = useTheme();
+  const desktop = useMediaQuery(theme.breakpoints.up('md'));
 
   const readonly = useRestriction('readonly');
 
@@ -293,10 +298,81 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
     navigate(`/settings/geofence/${item.id}`);
   }, [navigate, position, t]);
 
+  const visibleItems = position
+    ? positionItems
+        .split(',')
+        .filter((key) => position.hasOwnProperty(key) || position.attributes.hasOwnProperty(key))
+    : [];
+
+  const blockTitle = isBlocked ? 'Desbloquear veículo' : 'Bloquear veículo';
+
+  let anchorTitle = 'Ativar âncora de 100 metros';
+  let anchorColor;
+  if (anchorState.blockPending) {
+    anchorTitle = 'Fora da área — bloqueio pendente';
+    anchorColor = 'error';
+  } else if (anchorState.active) {
+    anchorTitle = 'Desativar âncora';
+    anchorColor = 'warning';
+  }
+
+  const sheetActions = [
+    {
+      key: 'replay',
+      label: 'Trajeto',
+      icon: <RouteIcon />,
+      disabled: disableActions || !position,
+      onClick: () => navigate(`/replay?deviceId=${deviceId}`),
+    },
+    {
+      key: 'command',
+      label: t('commandTitle'),
+      icon: <SendIcon />,
+      disabled: disableActions,
+      onClick: () => navigate(`/settings/device/${deviceId}/command`),
+    },
+    {
+      key: 'block',
+      label: isBlocked ? 'Desbloquear' : 'Bloquear',
+      title: blockTitle,
+      icon: isBlocked ? <LockIcon /> : <LockOpenIcon />,
+      color: isBlocked ? 'error' : 'success',
+      disabled: blockSending || !position,
+      onClick: () => setBlockDialogOpen(true),
+    },
+    {
+      key: 'anchor',
+      label: 'Âncora',
+      title: anchorTitle,
+      icon: <AnchorIcon />,
+      color: anchorColor,
+      disabled: anchorSending || !position,
+      onClick: handleAnchorToggle,
+    },
+    {
+      key: 'extra',
+      label: 'Mais',
+      icon: <MoreHorizIcon />,
+      disabled: !position,
+      onClick: (event) => setAnchorEl(event.currentTarget),
+    },
+  ];
+
   return (
     <>
+      {!desktop && device && (
+        <StatusSheet
+          device={device}
+          position={position}
+          positionItems={visibleItems}
+          actions={sheetActions}
+          onClose={onClose}
+          onExpand={onExpand}
+          defaultExpanded={disableActions}
+        />
+      )}
       <div className={classes.root}>
-        {device && (
+        {desktop && device && (
           <Rnd
             default={{
               x: 0,
@@ -328,25 +404,19 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                 <CardContent className={classes.content}>
                   <Table size="small" className={classes.table}>
                     <TableBody>
-                      {positionItems
-                        .split(',')
-                        .filter(
-                          (key) =>
-                            position.hasOwnProperty(key) || position.attributes.hasOwnProperty(key),
-                        )
-                        .map((key) => (
-                          <StatusRow
-                            key={key}
-                            name={positionAttributes[key]?.name || key}
-                            content={
-                              <PositionValue
-                                position={position}
-                                property={position.hasOwnProperty(key) ? key : null}
-                                attribute={position.hasOwnProperty(key) ? null : key}
-                              />
-                            }
-                          />
-                        ))}
+                      {visibleItems.map((key) => (
+                        <StatusRow
+                          key={key}
+                          name={positionAttributes[key]?.name || key}
+                          content={
+                            <PositionValue
+                              position={position}
+                              property={position.hasOwnProperty(key) ? key : null}
+                              attribute={position.hasOwnProperty(key) ? null : key}
+                            />
+                          }
+                        />
+                      ))}
                     </TableBody>
 
                     <TableFooter>
@@ -394,7 +464,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                   </IconButton>
                 </Tooltip>
 
-                <Tooltip title={isBlocked ? 'Desbloquear veículo' : 'Bloquear veículo'}>
+                <Tooltip title={blockTitle}>
                   <IconButton
                     color={isBlocked ? 'error' : 'success'}
                     onClick={() => setBlockDialogOpen(true)}
@@ -403,23 +473,9 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     {isBlocked ? <LockIcon /> : <LockOpenIcon />}{' '}
                   </IconButton>
                 </Tooltip>
-                <Tooltip
-                  title={
-                    anchorState.blockPending
-                      ? 'Fora da área — bloqueio pendente'
-                      : anchorState.active
-                        ? 'Desativar âncora'
-                        : 'Ativar âncora de 100 metros'
-                  }
-                >
+                <Tooltip title={anchorTitle}>
                   <IconButton
-                    color={
-                      anchorState.blockPending
-                        ? 'error'
-                        : anchorState.active
-                          ? 'warning'
-                          : 'default'
-                    }
+                    color={anchorColor || 'default'}
                     onClick={handleAnchorToggle}
                     disabled={anchorSending || !position}
                   >

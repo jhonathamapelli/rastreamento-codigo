@@ -20,7 +20,7 @@ import MapRuler from '../map/control/MapRuler';
 import MapNotification from '../map/control/MapNotification';
 import useFeatures from '../common/util/useFeatures';
 
-const MainMap = ({ filteredPositions, selectedPosition, onEventsClick }) => {
+const MainMap = ({ filteredPositions, selectedPosition, onEventsClick, sheetHeight }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
 
@@ -55,7 +55,7 @@ const MainMap = ({ filteredPositions, selectedPosition, onEventsClick }) => {
           disabled={rulerActive}
         />
         <MapDefaultCamera filteredPositions={filteredPositions} />
-        <MapSelectedDevice />
+        <MapSelectedDevice sheetHeight={sheetHeight} />
         <MapRuler positions={filteredPositions} onActiveChange={setRulerActive} />
         {!features.disableEvents && (
           <MapNotification enabled={eventsAvailable} onClick={onEventsClick} />

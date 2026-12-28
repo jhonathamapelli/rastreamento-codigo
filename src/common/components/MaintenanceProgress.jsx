@@ -19,9 +19,18 @@ import fetchOrThrow from '../util/fetchOrThrow';
 import { useRestriction } from '../util/permissions';
 import { useCatch } from '../../reactHelper';
 
+const compactButton = { size: 'small', sx: { py: 0, textTransform: 'none' } };
+const touchButton = {
+  fullWidth: true,
+  disableElevation: true,
+  sx: { textTransform: 'none', borderRadius: 2.5, px: 1, lineHeight: 1.2 },
+};
+const touchItemSx = { mt: 1.5, px: 1.75, py: 1.5, borderRadius: 3.5, bgcolor: 'action.hover' };
+
 // Mapelli: progresso das manutenções (0 a 100%).
+// touch: botões e espaços maiores, para a gaveta do celular.
 // Com deviceId: manutenções do veículo (cartão). Com maintenanceId: veículos da manutenção (lista).
-const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
+const MaintenanceProgress = ({ deviceId, maintenanceId, touch }) => {
   const t = useTranslation();
   const devices = useSelector((state) => state.devices.items);
   const distanceUnit = useAttributePreference('distanceUnit');
@@ -126,7 +135,10 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
           color = 'warning';
         }
         return (
-          <Box key={`${item.id}-${item.deviceId}`} sx={{ py: 0.5, minWidth: 180 }}>
+          <Box
+            key={`${item.id}-${item.deviceId}`}
+            sx={touch ? touchItemSx : { py: 0.5, minWidth: 180 }}
+          >
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
               <Typography variant="body2">{itemTitle(item)}</Typography>
               {hasProgress && (
@@ -136,7 +148,12 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
               )}
             </Box>
             {hasProgress && (
-              <LinearProgress variant="determinate" value={remaining} color={color} />
+              <LinearProgress
+                variant="determinate"
+                value={remaining}
+                color={color}
+                sx={touch ? { height: 7, borderRadius: 4, my: 1 } : undefined}
+              />
             )}
             {item.consumable && (
               <Typography variant="caption" color="text.secondary" component="div">
@@ -150,18 +167,22 @@ const MaintenanceProgress = ({ deviceId, maintenanceId }) => {
                   : remainingText(item)}
               </Typography>
             )}
-            <Box sx={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+            <Box
+              sx={
+                touch
+                  ? { display: 'flex', gap: 1.25, mt: 1.25 }
+                  : { textAlign: 'right', whiteSpace: 'nowrap' }
+              }
+            >
               <Button
-                size="small"
-                sx={{ py: 0, textTransform: 'none' }}
+                {...(touch ? { ...touchButton, variant: 'outlined' } : compactButton)}
                 onClick={() => setHistoryItem(item)}
               >
                 {t('maintenanceHistory')}
               </Button>
               {!readonly && (
                 <Button
-                  size="small"
-                  sx={{ py: 0, textTransform: 'none' }}
+                  {...(touch ? { ...touchButton, variant: 'contained' } : compactButton)}
                   onClick={() => setResetItem(item)}
                 >
                   {doneLabel(item)}
