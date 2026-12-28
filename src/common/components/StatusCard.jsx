@@ -33,6 +33,7 @@ import { emphasize, useTheme } from '@mui/material/styles';
 import { makeStyles } from 'tss-react/mui';
 import CloseIcon from '@mui/icons-material/Close';
 import RouteIcon from '@mui/icons-material/Route';
+import BuildIcon from '@mui/icons-material/Build';
 import SendIcon from '@mui/icons-material/Send';
 import PendingIcon from '@mui/icons-material/Pending';
 import LockIcon from '@mui/icons-material/Lock';
@@ -44,7 +45,8 @@ import { useTranslation } from './LocalizationProvider';
 import PositionValue from './PositionValue';
 import MaintenanceProgress from './MaintenanceProgress';
 import StatusSheet from './StatusSheet';
-import { useRestriction } from '../util/permissions';
+import { useManager, useRestriction } from '../util/permissions';
+import useFeatures from '../util/useFeatures';
 import usePositionAttributes from '../attributes/usePositionAttributes';
 import { useCatch, useCatchCallback } from '../../reactHelper';
 import { useAttributePreference } from '../util/preferences';
@@ -149,6 +151,8 @@ const StatusCard = ({
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
 
   const readonly = useRestriction('readonly');
+  const manager = useManager();
+  const features = useFeatures();
 
   const shareDisabled = useSelector((state) => state.session.server.attributes.disableShare);
   const user = useSelector((state) => state.session.user);
@@ -324,13 +328,17 @@ const StatusCard = ({
       disabled: disableActions || !position,
       onClick: () => navigate(`/replay?deviceId=${deviceId}`),
     },
-    {
-      key: 'command',
-      label: t('commandTitle'),
-      icon: <SendIcon />,
-      disabled: disableActions,
-      onClick: () => navigate(`/settings/device/${deviceId}/command`),
-    },
+    ...(!readonly && !features.disableMaintenance
+      ? [
+          {
+            key: 'maintenance',
+            label: t('sharedMaintenance'),
+            icon: <BuildIcon />,
+            disabled: disableActions,
+            onClick: () => navigate('/settings/maintenances'),
+          },
+        ]
+      : []),
     {
       key: 'block',
       label: isBlocked ? 'Desbloquear' : 'Bloquear',
@@ -489,7 +497,12 @@ const StatusCard = ({
       </div>
 
       {position && (
-        <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)}>
+        <Menu
+          anchorEl={anchorEl}
+          open={Boolean(anchorEl)}
+          onClose={() => setAnchorEl(null)}
+          onClick={() => setAnchorEl(null)}
+        >
           <MenuItem
             onClick={() => navigate(`/stream?deviceId=${deviceId}`)}
             disabled={position.protocol !== 'jt808'}
@@ -532,6 +545,12 @@ const StatusCard = ({
                 .replace('{longitude}', position.longitude)}
             >
               {navigationAppTitle}
+            </MenuItem>
+          )}
+
+          {!desktop && manager && !disableActions && (
+            <MenuItem onClick={() => navigate(`/settings/device/${deviceId}/command`)}>
+              {t('commandTitle')}
             </MenuItem>
           )}
 
