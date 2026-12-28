@@ -96,6 +96,7 @@ const MainPage = () => {
 
   const [devicesOpen, setDevicesOpen] = useState(desktop);
   const [eventsOpen, setEventsOpen] = useState(false);
+  const [sheetHeight, setSheetHeight] = useState(0);
 
   const onEventsClick = useCallback(() => setEventsOpen(true), [setEventsOpen]);
 
@@ -152,6 +153,7 @@ const MainPage = () => {
                   filteredPositions={filteredPositions}
                   selectedPosition={selectedPosition}
                   onEventsClick={onEventsClick}
+                  sheetHeight={sheetHeight}
                 />
               </Suspense>
             </div>
@@ -178,6 +180,7 @@ const MainPage = () => {
           deviceId={selectedDeviceId}
           position={selectedPosition}
           onClose={() => dispatch(devicesActions.selectId(null))}
+          onExpand={setSheetHeight}
           desktopPadding={features.disableDeviceList ? 0 : theme.dimensions.drawerWidthDesktop}
         />
       )}
