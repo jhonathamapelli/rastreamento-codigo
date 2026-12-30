@@ -1,13 +1,20 @@
-#set($subject = "$esc.html($device.name): command result received")
-#set($digest = "$device.name command result received: $position.getString('result') at $dateTool.format('yyyy-MM-dd HH:mm:ss', $event.eventTime, $locale, $timezone)")
+#set($result = $position.getString('result'))
+
+#if($result.contains('Enable1'))
+#set($subject = "$device.name")
+#set($digest = "Veículo bloqueado com sucesso.")
+#elseif($result.contains('Disable1'))
+#set($subject = "$device.name")
+#set($digest = "Veículo desbloqueado com sucesso.")
+#else
+#set($subject = "$device.name")
+#set($digest = "Comando executado com sucesso.")
+#end
+
 <!DOCTYPE html>
 <html>
 <body>
-Device: $esc.html($device.name)<br>
-Result: $esc.html($position.getString('result'))<br>
-Time: $dateTool.format('yyyy-MM-dd HH:mm:ss', $event.eventTime, $locale, $timezone)<br>
-Link: <a href="$webUrl/event/$event.id">$webUrl/event/$event.id</a><br>
-<br>
-<a href="$webUrl/unsubscribe?token=$token">Unsubscribe</a>
+<strong>$esc.html($device.name)</strong><br>
+$esc.html($digest)
 </body>
 </html>
